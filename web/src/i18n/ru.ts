@@ -353,6 +353,8 @@ const ru: Dictionary = {
   'Indigo': 'Индиго',
   'Cyan': 'Голубой',
   'Gray': 'Серый',
+  'No account': 'Без счёта',
+  '{n} other account|{n} other accounts': ['{n} другой счёт', '{n} других счёта', '{n} других счетов'],
 }
 
 export default ru

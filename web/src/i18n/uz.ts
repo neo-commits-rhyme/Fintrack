@@ -353,6 +353,8 @@ const uz: Dictionary = {
   'Indigo': 'Indigo',
   'Cyan': 'Havorang',
   'Gray': 'Kulrang',
+  'No account': 'Hisobsiz',
+  '{n} other account|{n} other accounts': 'yana {n} ta hisob',
 }
 
 export default uz

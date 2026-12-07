@@ -543,3 +543,27 @@ html.tg .main { padding-block-start: var(--tg-top); }
     background: var(--surface); color: var(--text); box-shadow: 0 1px 2px oklch(0.3 0.04 180 / 0.12), 0 1px 6px oklch(0.3 0.04 180 / 0.08);
   }
 }
+
+/* Account picker: equal-size buttons, two per row, name over balance */
+.acct-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.acct-btn {
+  display: flex; align-items: center; gap: 10px; height: 56px; min-width: 0; padding: 0 12px 0 10px;
+  border: 1px solid var(--hairline-strong); border-radius: 14px; background: var(--surface); color: var(--text);
+  text-align: start; font: inherit;
+  transition-property: background-color, border-color, scale; transition-duration: var(--dur-fast); transition-timing-function: var(--ease-out);
+}
+.acct-btn:hover { background: var(--surface-hover); }
+.acct-btn:active { scale: 0.97; }
+.acct-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.acct-btn[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.acct-btn[aria-checked="true"] .acct-btn-title { font-weight: 600; }
+.acct-btn-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.acct-btn-title { font-size: var(--text-caption); line-height: 1.25; }
+.acct-btn-detail { font-size: var(--text-micro); color: var(--text-2); line-height: 1.25; }
+.acct-btn-more { justify-content: center; gap: 6px; color: var(--text-2); font-size: var(--text-caption); }
+.acct-grid[aria-invalid="true"] .acct-btn { border-color: color-mix(in oklab, var(--expense) 45%, var(--hairline-strong)); }
+/* Narrow phones: a smaller badge and tighter padding leave the account name ~80px. */
+@media (max-width: 360px) {
+  .acct-btn { gap: 8px; padding: 0 8px; }
+  .acct-btn .badge { width: 26px !important; height: 26px !important; }
+}

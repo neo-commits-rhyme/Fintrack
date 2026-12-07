@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   balanceOf, balancesByCurrency, budgetStatus, dailyExpenses, findAccount, headlineBalance, inDisplay, monthExpense,
-  frequentCategories, monthIncome, monthSpendingByCategory, moveAccount, nextAccountOrder, sortAccounts, sortTransactions, spentThisMonth, totalAccountsBalance,
+  frequentAccounts, frequentCategories, monthIncome, monthSpendingByCategory, moveAccount, nextAccountOrder, sortAccounts, sortTransactions, spentThisMonth, totalAccountsBalance,
   unbudgetedCategories,
 } from './analytics'
 import { emptyData } from './persistence'
@@ -594,5 +594,25 @@ describe('account order', () => {
   it('appends new accounts after hand-ordered ones', () => {
     expect(nextAccountOrder([acct('a'), acct('b')])).toBeUndefined()
     expect(nextAccountOrder([acct('a', 'UZS', 0, { order: 4 }), acct('b', 'UZS', 0, { order: 1 })])).toBe(5)
+  })
+})
+
+describe('frequentAccounts', () => {
+  it('ranks by use, then recency, then the given order; unused accounts keep their order at the end', () => {
+    const [a, b, c, d] = [acct('a'), acct('b'), acct('c'), acct('d')]
+    const list = [
+      tx('expense', 1, 'UZS', { account: b.id, date: daysAgo(5) }),
+      tx('expense', 1, 'UZS', { account: b.id, date: daysAgo(4) }),
+      tx('income', 1, 'UZS', { account: c.id, date: daysAgo(1) }),
+      tx('transfer', 1, 'UZS', { from: c.id, to: a.id, date: daysAgo(9) }),
+    ]
+    // b: 2 uses, c: 2 uses but used more recently → c first; a: 1 use; d: unused.
+    expect(frequentAccounts(list, [a.id, b.id, c.id, d.id])).toEqual([c.id, b.id, a.id, d.id])
+  })
+
+  it('ignores accounts outside the given list', () => {
+    const [a, b] = [acct('a'), acct('b')]
+    const list = [tx('expense', 1, 'UZS', { account: b.id }), tx('expense', 1, 'UZS', { account: b.id })]
+    expect(frequentAccounts(list, [a.id])).toEqual([a.id])
   })
 })

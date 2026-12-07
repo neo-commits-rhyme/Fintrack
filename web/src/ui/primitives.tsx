@@ -385,6 +385,60 @@ export function CategoryChips({ top, all, value, onChange, label, tone }: {
   )
 }
 
+// ---------- Account picker ----------
+
+/** The colour an account wears: its own, else the accent (red for debts). */
+export function accountTint(account: { kind: string; color?: Tint }): string {
+  if (account.color) return `var(--tint-${account.color})`
+  return account.kind === 'debt' ? 'var(--expense)' : 'var(--accent)'
+}
+
+export interface AccountChoice { key: string; title: string; detail?: string; icon: string; tint: string }
+
+/**
+ * Accounts as equal-size buttons in a two-column grid: the first three of `ranked` (most used) plus "More",
+ * which opens every choice. The current choice stays visible even when it isn't among the most used.
+ */
+export function AccountPicker({ choices, ranked, value, onChange, label, describedBy, invalid }: {
+  choices: AccountChoice[]; ranked: string[]; value: string; onChange: (key: string) => void; label: string
+  describedBy?: string; invalid?: boolean
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const byKey = new Map(choices.map((c) => [c.key, c]))
+  const order = [...ranked.filter((k) => byKey.has(k)), ...choices.map((c) => c.key).filter((k) => !ranked.includes(k))]
+  // Up to four fit the grid as they are; past that, three plus "More".
+  let shown = expanded || order.length <= 4 ? order : order.slice(0, 3)
+  if (!expanded && byKey.has(value) && !shown.includes(value)) shown = [...shown.slice(0, 2), value]
+  const hidden = order.length - shown.length
+  const pick = (k: string) => { onChange(k); setExpanded(false) }
+  return (
+    <div className="acct-grid" role="radiogroup" aria-label={label} aria-describedby={describedBy} aria-invalid={invalid || undefined}>
+      {shown.map((k) => {
+        const c = byKey.get(k)!
+        return (
+          <button key={k} type="button" role="radio" aria-checked={k === value} className="acct-btn" onClick={() => pick(k)}
+            {...rovingRadio(shown, value, k, onChange)}>
+            <span className="badge" style={{ width: 30, height: 30, ['--tint' as string]: c.tint }} aria-hidden="true">
+              <Icon name={c.icon} size={15} strokeWidth={2} />
+            </span>
+            <span className="acct-btn-text">
+              <span className="acct-btn-title truncate">{c.title}</span>
+              {c.detail && <span className="acct-btn-detail truncate num">{c.detail}</span>}
+            </span>
+          </button>
+        )
+      })}
+      {!expanded && hidden > 0 && (
+        <button type="button" className="acct-btn acct-btn-more" aria-expanded={false} onClick={() => setExpanded(true)}>
+          <Icon name="ellipsis" size={16} strokeWidth={2} />
+          {t('More')}
+          <span className="sr-only">, {t('{n} other account|{n} other accounts', { n: hidden })}</span>
+        </button>
+      )}
+    </div>
+  )
+}
+
 // ---------- Colour picker ----------
 
 /** Spoken and tooltip names for the swatches (translated through t()). */

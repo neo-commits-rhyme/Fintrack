@@ -189,3 +189,29 @@ export function frequentCategories(transactions: Transaction[], kind: 'income' |
   const defaults = (kind === 'income' ? incomeCategories : expenseCategories).filter((c) => allowed.includes(c) && !used.includes(c))
   return [...used, ...defaults].slice(0, limit)
 }
+
+/**
+ * Account ids by how often transactions use them (as the account, or either end of a transfer, debt payment or
+ * loan), most used first; ties go to the most recently used, then to the order given. Unused accounts follow.
+ */
+export function frequentAccounts(transactions: Transaction[], accountIDs: string[]): string[] {
+  const stats = new Map<string, { count: number; last: number }>()
+  const bump = (id: string | undefined, time: number) => {
+    if (!id || !accountIDs.includes(id)) return
+    const s = stats.get(id)
+    if (s) { s.count += 1; s.last = Math.max(s.last, time) } else stats.set(id, { count: 1, last: time })
+  }
+  for (const tx of transactions) {
+    const time = parseISO(tx.date).getTime()
+    bump(tx.accountID, time)
+    bump(tx.fromAccountID, time)
+    bump(tx.toAccountID, time)
+  }
+  return [...accountIDs].sort((a, b) => {
+    const sa = stats.get(a), sb = stats.get(b)
+    if (sa && sb) return sb.count - sa.count || sb.last - sa.last || accountIDs.indexOf(a) - accountIDs.indexOf(b)
+    if (sa) return -1
+    if (sb) return 1
+    return accountIDs.indexOf(a) - accountIDs.indexOf(b)
+  })
+}

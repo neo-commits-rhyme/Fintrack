@@ -6,7 +6,7 @@ import {
   type Account, type AccountKind, type CurrencyCode, type Tint,
 } from '../core'
 import {
-  BalanceSplit, AmountInput, Button, Card, ColorPicker, ConfirmDialog, CurrencySelect, EmptyState, Field, Icon, IconPicker, iconName, Menu, Page,
+  accountTint, BalanceSplit, AmountInput, Button, Card, ColorPicker, ConfirmDialog, CurrencySelect, EmptyState, Field, Icon, IconPicker, iconName, Menu, Page,
   Segmented, Select, Sheet, Switch, TextInput,
 } from '../ui'
 import { amountError } from './Transactions'
@@ -113,11 +113,6 @@ export function AccountsScreen() {
 
 // ---------- Account card ----------
 
-/** The colour an account wears: its own, else blue (red for debts). */
-export function accountTint(account: Pick<Account, 'kind' | 'color'>): string {
-  if (account.color) return `var(--tint-${account.color})`
-  return account.kind === 'debt' ? 'var(--expense)' : 'var(--accent)'
-}
 
 function AccountCard({ account, isFirst, isLast, onEdit, onDelete, onPay, onBorrow }: {
   account: Account; isFirst: boolean; isLast: boolean; onEdit: () => void; onDelete: () => void; onPay: () => void; onBorrow: () => void

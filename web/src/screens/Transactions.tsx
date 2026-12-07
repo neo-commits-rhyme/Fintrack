@@ -1,15 +1,16 @@
 import { useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useStore } from '../state/store'
 import {
-  balanceOf, CATEGORIES, categoryMeta, convert, dayLabel, expenseCategories, frequentCategories, inDisplay, incomeCategories,
+  balanceOf, CATEGORIES, compactMoney, categoryMeta, convert, dayLabel, expenseCategories, frequentAccounts, frequentCategories, inDisplay, incomeCategories,
   isDebtPayment, isLoanReceived, isSameDay, isSpending, money, monthExpense, monthIncome, newID, parseISO, signedAmount, startOfDay,
   toISO, toDateInputValue, parseStatement, readXlsxRows, StatementFormatError, XlsxError,
   type Account, type Category, type CurrencyCode, type StatementRow, type Transaction, type TransactionKind,
 } from '../core'
 import {
-  AmountInput, Button, Card, CategoryBadge, CategoryChips, ConfirmDialog, CurrencySelect, DayPicker, EmptyState, Field, Icon, Page,
+  accountTint, AccountPicker, AmountInput, Button, Card, CategoryBadge, CategoryChips, iconName, ConfirmDialog, CurrencySelect, DayPicker, EmptyState, Field, Icon, Page,
   Segmented, Select, Sheet, TextInput,
 } from '../ui'
+import type { AccountChoice } from '../ui'
 import { displayAmount, signedDisplay } from './Dashboard'
 import { ImportStatementSheet } from './ImportStatement'
 import { t } from '../i18n'
@@ -314,7 +315,7 @@ interface Initial {
   debtAccountID: string
 }
 
-function initialState(tx: Transaction | null, accounts: Account[], favourite: Category): Initial {
+function initialState(tx: Transaction | null, accounts: Account[], favourite: Category, favouriteAccount: string): Initial {
   const exists = (id?: string) => (id && accounts.some((a) => a.id === id) ? id : '')
   // A stale or no-longer-debt link starts empty, so the user must pick a real debt.
   const debt = (id?: string) => (id && accounts.some((a) => a.id === id && a.kind === 'debt') ? id : '')
@@ -326,12 +327,11 @@ function initialState(tx: Transaction | null, accounts: Account[], favourite: Ca
     // Borrowings re-open in the income form they were created from.
     return { kind: 'income', category: 'loanReceived', accountID: exists(tx.toAccountID), debtAccountID: debt(tx.fromAccountID), fromAccountID: '', toAccountID: '' }
   }
-  // New entries default to the first regular account, so money comes from somewhere unless the user says otherwise.
-  const firstRegular = accounts.find((a) => a.kind === 'regular')?.id ?? ''
+  // New entries default to the regular account used most, so money comes from somewhere unless the user says otherwise.
   return {
     kind: tx?.kind ?? 'expense',
     category: tx?.category ?? favourite,
-    accountID: tx ? exists(tx.accountID) : firstRegular,
+    accountID: tx ? exists(tx.accountID) : favouriteAccount,
     fromAccountID: exists(tx?.fromAccountID),
     toAccountID: exists(tx?.toAccountID),
     debtAccountID: '',
@@ -341,7 +341,11 @@ function initialState(tx: Transaction | null, accounts: Account[], favourite: Ca
 export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { open: boolean; editing: Transaction | null; onClose: () => void; onDelete?: () => void }) {
   const { data, now, addTransaction, updateTransaction, createAccount } = useStore()
   const accounts = data.accounts
-  const [init] = useState(() => initialState(editing, accounts, frequentCategories(data.transactions, 'expense', expenseCategories, 1)[0] ?? 'groceries'))
+  const [init] = useState(() => initialState(
+    editing, accounts,
+    frequentCategories(data.transactions, 'expense', expenseCategories, 1)[0] ?? 'groceries',
+    frequentAccounts(data.transactions, accounts.filter((a) => a.kind === 'regular').map((a) => a.id))[0] ?? '',
+  ))
   /** The day is picked; the time of day comes from the original entry, or from the moment the sheet opened. */
   const [timeSource] = useState(() => (editing ? parseISO(editing.date) : new Date()))
 
@@ -515,6 +519,13 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
     return list
   })()
 
+  // The account buttons: most-used first, each with its balance; "No account" last where it's allowed.
+  const accountChoices: AccountChoice[] = [
+    ...accountOptions.map((a) => ({ key: a.id, title: a.name, detail: compactMoney(balanceOf(data, a), a.currency), icon: iconName(a.icon), tint: accountTint(a) })),
+    ...(needsRealAccount ? [] : [{ key: '', title: t('No account'), icon: 'x', tint: 'var(--tint-gray)' }]),
+  ]
+  const rankedAccounts = frequentAccounts(data.transactions, accountOptions.map((a) => a.id))
+
   const remaining = chosenDebt ? Math.abs(Math.min(0, balanceOf(data, chosenDebt))) : 0
 
   return (
@@ -606,15 +617,13 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
           )}
 
           {(accounts.length > 0 || needsRealAccount) && (
-            <Field label={accountRowLabel} error={accountError}>
-              {(id, describedBy) => (
-                <Select id={id} value={accountID} onChange={(e) => pickAccount(e.target.value)} aria-describedby={describedBy}>
-                  {/* Debt payments and loans must move real money: no "None". */}
-                  <option value="">{needsRealAccount ? t('Choose account…') : t('None')}</option>
-                  {accountOptions.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </Select>
-              )}
-            </Field>
+            <div className="field">
+              <span className="field-label" aria-hidden="true">{accountRowLabel}</span>
+              {/* Debt payments and loans must move real money, so they offer no "No account". */}
+              <AccountPicker label={accountRowLabel} choices={accountChoices} ranked={rankedAccounts} value={accountID} onChange={pickAccount}
+                describedBy={accountError ? 'account-error' : undefined} invalid={!!accountError} />
+              {accountError && <span id="account-error" className="field-error" role="alert"><Icon name="alert-circle" size={14} />{accountError}</span>}
+            </div>
           )}
         </>
       )}
