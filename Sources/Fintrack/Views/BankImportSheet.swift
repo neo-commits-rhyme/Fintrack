@@ -58,7 +58,7 @@ struct BankImportSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("Import Bank Statement")
+            Text(L("Import bank statement"))
                 .font(.system(size: 20, weight: .semibold))
                 .padding(.top, 22)
             Text(summary)
@@ -92,13 +92,13 @@ struct BankImportSheet: View {
             .padding(.top, 12)
 
             HStack {
-                Button("Cancel", role: .cancel) { dismiss() }
+                Button(L("Cancel"), role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button {
                     save()
                 } label: {
-                    Text("Import \(review.importCount)")
+                    Text(L("Import {n}", ["n": review.importCount]))
                         .monospacedDigit()
                         .foregroundStyle(review.importCount > 0 ? AnyShapeStyle(FT.accentForeground) : AnyShapeStyle(.secondary))
                 }
@@ -112,25 +112,29 @@ struct BankImportSheet: View {
         .presentationSizing(.fitted)
     }
 
+    /// "12 rows, 2 to check" while some ticked rows still want a look, else "12 rows".
     private var summary: String {
-        "\(rowCount) \(rowCount == 1 ? "row" : "rows") · \(review.importCount) will be imported"
+        let toCheck = review.drafts.filter { $0.needsAttention && $0.include }.count
+        return toCheck > 0
+            ? L("{n} row, {check} to check|{n} rows, {check} to check", ["n": rowCount, "check": toCheck])
+            : L("{n} row|{n} rows", ["n": rowCount])
     }
 
     // MARK: Pickers
 
     private var cardPicker: some View {
-        Picker("Card account", selection: Binding(get: { card }, set: pickCard)) {
+        Picker(L("Card account"), selection: Binding(get: { card }, set: pickCard)) {
             ForEach(regularAccounts) { account in
                 Text(account.name).tag(CardTarget.existing(account.id))
             }
-            Text("New account \u{201C}\(newAccountName)\u{201D}").tag(CardTarget.new)
+            Text(L("New account “{name}”", ["name": newAccountName])).tag(CardTarget.new)
         }
         .pickerStyle(.menu)
     }
 
     private var cashPicker: some View {
-        Picker("Cash deposits come from", selection: Binding(get: { cashSourceID }, set: pickCashSource)) {
-            Text("Don't import cash deposits").tag(UUID?.none)
+        Picker(L("Cash deposits come from"), selection: Binding(get: { cashSourceID }, set: pickCashSource)) {
+            Text(L("Don’t import cash deposits")).tag(UUID?.none)
             ForEach(regularAccounts.filter { card != .existing($0.id) }) { account in
                 Text(account.name).tag(UUID?.some(account.id))
             }
@@ -154,7 +158,7 @@ struct BankImportSheet: View {
     private func row(for draft: ImportDraft) -> some View {
         let isOn = review.willImport(draft)
         return HStack(spacing: 12) {
-            Toggle("Include \(draft.title)", isOn: Binding(
+            Toggle(L("Include {name}", ["name": draft.title]), isOn: Binding(
                 get: { isOn },
                 set: { review.setInclude(line: draft.id, $0) }
             ))
@@ -173,7 +177,7 @@ struct BankImportSheet: View {
                     .monospacedDigit()
                     .lineLimit(1)
                 if let reason = review.displayReason(draft) {
-                    Text(reason)
+                    Text(L(reason))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -205,17 +209,17 @@ struct BankImportSheet: View {
     @ViewBuilder
     private func categoryControl(for draft: ImportDraft) -> some View {
         if draft.kind == .transfer {
-            Text("Transfer")
+            Text(L("Transfer"))
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 8)
         } else {
-            Picker("Category for \(draft.title)", selection: Binding(
+            Picker(L("Category for {name}", ["name": draft.title]), selection: Binding(
                 get: { draft.category },
                 set: { review.setCategory(line: draft.id, $0) }
             )) {
                 ForEach(draft.kind == .income ? Self.incomeOptions : Self.expenseOptions) { category in
-                    Text(category.title).tag(category)
+                    Text(category.label).tag(category)
                 }
             }
             .pickerStyle(.menu)

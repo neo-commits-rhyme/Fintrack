@@ -355,6 +355,11 @@ const uz: Dictionary = {
   'No account': 'Hisobsiz',
   '{n} other account|{n} other accounts': 'yana {n} ta hisob',
   'Swap': 'Almashtirish',
+  'Not completed at the bank': 'Bankda yakunlanmagan',
+  'Already imported': 'Allaqachon import qilingan',
+  'Pick where the cash came from to include this': 'Qoʻshish uchun naqd pul qayerdan kelganini tanlang',
+  'No recipient shown — include it if it was a payment, not a move between your own cards': 'Qabul qiluvchi koʻrsatilmagan. Bu oʻz kartalaringiz orasidagi oʻtkazma emas, balki toʻlov boʻlsa, qoʻshing',
+  'The bank gave no useful category — pick one': 'Bank aniq kategoriya bermadi. Kategoriyani tanlang',
 }
 
 export default uz

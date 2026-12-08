@@ -355,6 +355,11 @@ const ru: Dictionary = {
   'No account': 'Без счёта',
   '{n} other account|{n} other accounts': ['{n} другой счёт', '{n} других счёта', '{n} других счетов'],
   'Swap': 'Поменять местами',
+  'Not completed at the bank': 'Банк не провёл операцию',
+  'Already imported': 'Уже импортировано',
+  'Pick where the cash came from to include this': 'Чтобы включить, выберите, откуда взялись наличные',
+  'No recipient shown — include it if it was a payment, not a move between your own cards': 'Получатель не указан. Включите, если это был платёж, а не перевод между своими картами',
+  'The bank gave no useful category — pick one': 'Банк не указал понятную категорию. Выберите её',
 }
 
 export default ru

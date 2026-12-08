@@ -2,24 +2,30 @@ import SwiftUI
 
 enum AppSection: String, CaseIterable, Identifiable {
     case dashboard
+    /// The transaction list, shown as "Monitoring" (the web app renamed it; the case keeps its name).
     case transactions
     case accounts
     case budgets
     case goals
+    /// Opened from Settings ▸ Exchange rates, not listed in the sidebar.
     case converter
     case settings
 
     var id: String { rawValue }
 
+    /// The five sections in the sidebar, reachable with ⌘1–⌘5.
+    static let navigation: [AppSection] = [.dashboard, .transactions, .accounts, .budgets, .goals]
+
+    /// The section's name in the interface language.
     var title: String {
         switch self {
-        case .dashboard: "Dashboard"
-        case .transactions: "Transactions"
-        case .accounts: "Accounts"
-        case .budgets: "Budgets"
-        case .goals: "Goals"
-        case .converter: "Converter"
-        case .settings: "Settings"
+        case .dashboard: L("Dashboard")
+        case .transactions: L("Monitoring")
+        case .accounts: L("Accounts")
+        case .budgets: L("Budgets")
+        case .goals: L("Goals")
+        case .converter: L("Converter")
+        case .settings: L("Settings")
         }
     }
 
@@ -34,6 +40,11 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .settings: "gearshape.fill"
         }
     }
+
+    /// The window title: just the app on the Dashboard, "Budgets · Fintrack" elsewhere (Window menu, Mission Control).
+    var windowTitle: String {
+        self == .dashboard ? "Fintrack" : "\(title) · Fintrack"
+    }
 }
 
 struct RootView: View {
@@ -41,7 +52,6 @@ struct RootView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        @Bindable var store = store
         ZStack {
             // Second mesh INSIDE the content view: with fullSizeContentView the
             // content extends under the title bar, so this fills the strip the
@@ -64,12 +74,15 @@ struct RootView: View {
     }
 
     private var navigationSplitView: some View {
-        @Bindable var store = store
+        // Reading the language here re-renders the sidebar labels when it changes. Only the detail column is
+        // re-created (below): re-creating the whole split view made AppKit lose the sidebar's title-bar inset.
+        let language = LanguageSettings.shared.lang
         return NavigationSplitView {
-            List(selection: $store.activeSection) {
+            List(selection: sidebarSelection) {
                 Section {
-                    ForEach(AppSection.allCases.filter { $0 != .settings }) { s in
-                        Label(s.title, systemImage: s.icon).tag(s)
+                    ForEach(AppSection.navigation) { s in
+                        // Keyed on the language too: list rows otherwise keep their old text after a switch.
+                        Label(s.title, systemImage: s.icon).tag(s).id("\(s.id)-\(language.rawValue)")
                     }
                 } header: {
                     appMark
@@ -79,6 +92,7 @@ struct RootView: View {
                 Section {
                     Label(AppSection.settings.title, systemImage: AppSection.settings.icon)
                         .tag(AppSection.settings)
+                        .id("settings-\(language.rawValue)")
                 }
             }
             .navigationSplitViewColumnWidth(min: 210, ideal: 230, max: 280)
@@ -91,7 +105,11 @@ struct RootView: View {
             TimelineView(.everyMinute) { _ in
                 detail
             }
-            .navigationTitle("")
+            // A new language re-creates the screen, so every L() in it runs again.
+            .id(language)
+            .navigationTitle(store.activeSection.windowTitle)
+            // The title names the window (Window menu, Mission Control) but stays out of the toolbar.
+            .toolbar(removing: .title)
             // Let the toolbar's Liquid Glass float directly over the mesh —
             // no opaque title-bar strip.
             .toolbarBackground(.hidden, for: .windowToolbar)
@@ -112,8 +130,8 @@ struct RootView: View {
         // Applied at the split-view level too: in full screen the title-bar
         // strip spans BOTH columns and would otherwise draw an opaque gray bar.
         .toolbarBackground(.hidden, for: .windowToolbar)
-        // App-wide accent: emerald in dark, Action Blue in light — sidebar
-        // selection, buttons and pickers all follow.
+        // App-wide accent: mint in dark, brand green in light — sidebar
+        // selection, buttons and pickers all follow (Assets.xcassets AccentColor matches).
         .tint(FT.accent)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in
             store.isFullscreen = true
@@ -124,24 +142,24 @@ struct RootView: View {
             FullscreenChrome.stop()
         }
         .alert(
-            "Couldn't save your data",
+            L("Couldn’t save your data"),
             isPresented: Binding(
                 get: { store.saveError != nil },
                 set: { if !$0 { store.clearSaveError() } }
             )
         ) {
-            Button("OK", role: .cancel) {}
+            Button(L("OK"), role: .cancel) {}
         } message: {
             Text(store.saveError ?? "")
         }
         .alert(
-            "Problem reading your data",
+            L("Problem reading your data"),
             isPresented: Binding(
                 get: { store.loadError != nil },
                 set: { if !$0 { store.clearLoadError() } }
             )
         ) {
-            Button("OK", role: .cancel) {}
+            Button(L("OK"), role: .cancel) {}
         } message: {
             Text(store.loadError ?? "")
         }
@@ -150,20 +168,23 @@ struct RootView: View {
     private var appMark: some View {
         HStack(spacing: 10) {
             BrandMark(size: 32)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Fintrack")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.primary)
-                Text("Personal finance")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
+            Text("Fintrack")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.primary)
         }
         // Constant clearance for the traffic lights over the sidebar's
         // top-left corner: windowed they're always there, full screen they
         // slide into this same gap on reveal — so they never cross the mark
         // (matches Notes / To Do).
         .padding(.top, 34)
+    }
+
+    /// The Converter opens from Settings, so Settings stays highlighted while it shows.
+    private var sidebarSelection: Binding<AppSection?> {
+        Binding(
+            get: { store.activeSection == .converter ? .settings : store.activeSection },
+            set: { if let new = $0 { store.activeSection = new } }
+        )
     }
 
     @ViewBuilder
@@ -189,11 +210,11 @@ private struct FullscreenTrafficLights: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            light(.init(red: 1.00, green: 0.37, blue: 0.34), symbol: "xmark", label: "Close window") {
+            light(.init(red: 1.00, green: 0.37, blue: 0.34), symbol: "xmark", label: L("Close window")) {
                 NSApp.windows.first { $0.styleMask.contains(.fullScreen) }?.performClose(nil)
             }
-            light(Color(white: 0.42), symbol: nil, label: "Minimize (unavailable in full screen)", action: nil)
-            light(.init(red: 0.20, green: 0.78, blue: 0.35), symbol: "arrow.down.right.and.arrow.up.left", label: "Exit full screen") {
+            light(Color(white: 0.42), symbol: nil, label: L("Minimize, unavailable in full screen"), action: nil)
+            light(.init(red: 0.20, green: 0.78, blue: 0.35), symbol: "arrow.down.right.and.arrow.up.left", label: L("Exit full screen")) {
                 NSApp.windows.first { $0.styleMask.contains(.fullScreen) }?.toggleFullScreen(nil)
             }
         }

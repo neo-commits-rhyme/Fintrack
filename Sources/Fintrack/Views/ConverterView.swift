@@ -26,14 +26,26 @@ struct ConverterView: View {
     }
 
     var body: some View {
-        FTScreen("Converter", subtitle: "Your rates, your rules") {
+        FTScreen(L("Converter")) {
+            // Opened from Settings ▸ Exchange rates, so it offers the way back.
+            Button {
+                store.activeSection = .settings
+            } label: {
+                Label(L("Settings"), systemImage: "chevron.left")
+            }
+            .buttonStyle(.glass)
+        } content: {
             heroCard
 
-            SectionHeader("Everything at once")
-            allCurrenciesCard
-
-            SectionHeader("Your exchange rates", subtitle: "UZS per 1 unit — edit anytime")
-            ratesCard
+            // A heading sits 10pt from its own card and 28pt from the block above.
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(L("All currencies"))
+                allCurrenciesCard
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(L("Your exchange rates"), subtitle: L("UZS per 1 unit"))
+                ratesCard
+            }
         }
         .onAppear {
             // Pick up where the user left off; first visit converts into the
@@ -67,7 +79,7 @@ struct ConverterView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .center, spacing: FT.gridSpacing) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("Amount")
+                        Text(L("Amount"))
                             .font(FT.captionFont)
                             .foregroundStyle(.secondary)
                         TextField("0", value: $amount, format: .amount)
@@ -76,7 +88,7 @@ struct ConverterView: View {
                             .monospacedDigit()
                     }
                     Spacer(minLength: FT.gridSpacing)
-                    CurrencyPicker(label: "From", selection: $fromCurrency)
+                    CurrencyMenu(label: L("From currency"), selection: $fromCurrency)
                         .labelsHidden()
                         .fixedSize()
                 }
@@ -93,8 +105,8 @@ struct ConverterView: View {
                     }
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
-                    .help("Swap currencies")
-                    .accessibilityLabel("Swap currencies")
+                    .help(L("Swap currencies"))
+                    .accessibilityLabel(L("Swap currencies"))
                     Rectangle()
                         .fill(.quaternary)
                         .frame(height: 1)
@@ -102,7 +114,7 @@ struct ConverterView: View {
 
                 HStack(alignment: .center, spacing: FT.gridSpacing) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("Converted")
+                        Text(L("Converted"))
                             .font(FT.captionFont)
                             .foregroundStyle(.secondary)
                         Text(resultText)
@@ -114,7 +126,7 @@ struct ConverterView: View {
                             .contentTransition(.numericText(value: convertedValue))
                     }
                     Spacer(minLength: FT.gridSpacing)
-                    CurrencyPicker(label: "To", selection: $toCurrency)
+                    CurrencyMenu(label: L("To currency"), selection: $toCurrency)
                         .labelsHidden()
                         .fixedSize()
                 }
@@ -160,8 +172,9 @@ struct ConverterView: View {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.numberStyle = .decimal
         formatter.usesGroupingSeparator = true  // POSIX locale turns this off
-        formatter.groupingSeparator = code.symbolLeading ? "," : "\u{00A0}"
-        formatter.decimalSeparator = code.symbolLeading ? "." : ","
+        // Same marks as FTFormat.money and the web app: comma groups, dot decimals.
+        formatter.groupingSeparator = ","
+        formatter.decimalSeparator = "."
         formatter.minimumFractionDigits = 0
         formatter.maximumFractionDigits = decimals
         let magnitude = formatter.string(from: NSNumber(value: value)) ?? "0"
@@ -170,7 +183,7 @@ struct ConverterView: View {
             : "\(magnitude)\u{00A0}\(code.symbol)"
     }
 
-    // MARK: Everything at once
+    // MARK: All currencies
 
     private var allCurrenciesCard: some View {
         GlassCard {
@@ -205,34 +218,34 @@ struct ConverterView: View {
 
     private var ratesFooter: some View {
         HStack(spacing: FT.gridSpacing) {
-            Text("All conversions cross through UZS.")
+            Text(L("All conversions cross through UZS."))
                 .font(FT.captionFont)
                 .foregroundStyle(.secondary)
             Spacer()
-            Button("Reset to defaults") {
+            Button(L("Reset to defaults")) {
                 isConfirmingReset = true
             }
             .buttonStyle(.glass)
         }
         .padding(.top, 14)
         .confirmationDialog(
-            "Reset exchange rates?",
+            L("Reset exchange rates?"),
             isPresented: $isConfirmingReset,
             titleVisibility: .visible
         ) {
-            Button("Reset to Defaults", role: .destructive) {
+            Button(L("Reset to defaults"), role: .destructive) {
                 withAnimation(.snappy) { store.resetRatesToDefaults() }
             }
-            Button("Keep My Rates", role: .cancel) {}
+            Button(L("Keep my rates"), role: .cancel) {}
         } message: {
-            Text("Every currency goes back to Fintrack's built-in rate. Rates you've entered yourself will be replaced.")
+            Text(L("Every currency goes back to Fintrack’s built-in rate. Rates you’ve entered yourself will be replaced."))
         }
     }
 }
 
 // MARK: - Conversion cell
 
-/// One currency in the "Everything at once" grid: flag, code, and the live-converted amount.
+/// One currency in the "All currencies" grid: code and the live-converted amount.
 private struct ConversionCell: View {
     var code: CurrencyCode
     var amount: Double
@@ -241,12 +254,9 @@ private struct ConversionCell: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text(code.flag)
-                Text(code.rawValue)
-                    .font(FT.captionFont)
-                    .foregroundStyle(.secondary)
-            }
+            Text(code.rawValue)
+                .font(FT.captionFont)
+                .foregroundStyle(.secondary)
             Text(store.format(store.convert(amount, from: from, to: code), in: code))
                 .font(.system(size: 17, weight: .semibold))
                 .monospacedDigit()
@@ -260,7 +270,7 @@ private struct ConversionCell: View {
 
 // MARK: - Rate row
 
-/// One editable exchange rate: flag, code, full name, and a "1 XXX = ____ soʻm" field.
+/// One editable exchange rate: code, full name, and a "1 XXX = ____ soʻm" field.
 private struct RateRow: View {
     var code: CurrencyCode
     @Environment(AppStore.self) private var store
@@ -286,12 +296,10 @@ private struct RateRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(code.flag)
-                .font(.system(size: 22))
             VStack(alignment: .leading, spacing: 2) {
                 Text(code.rawValue)
                     .font(.system(size: 15, weight: .semibold))
-                Text(code.displayName)
+                Text(code.localizedName)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
@@ -301,14 +309,14 @@ private struct RateRow: View {
                     .font(FT.captionFont)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
-                TextField("Rate", value: rateBinding, format: .amount)
+                TextField(L("Rate"), value: rateBinding, format: .amount)
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
                     .monospacedDigit()
                     .frame(width: 110)
-                    .accessibilityLabel("UZS per 1 \(code.rawValue)")
+                    .accessibilityLabel(L("UZS per 1 {code}", ["code": code.rawValue]))
                     .id("\(code.rawValue)-\(revertTick)")
-                Text("soʻm")
+                Text(L("soʻm"))
                     .font(FT.captionFont)
                     .foregroundStyle(.secondary)
             }
@@ -316,11 +324,28 @@ private struct RateRow: View {
         .padding(.vertical, 10)
         .overlay(alignment: .bottomTrailing) {
             if rejected {
-                Text("Enter a rate above 0 — the saved rate was kept.")
+                Text(L("Enter a rate above 0. The saved rate was kept."))
                     .font(.system(size: 11))
                     .foregroundStyle(FT.expense)
                     .padding(.bottom, -4)
             }
         }
+    }
+}
+
+// MARK: - Currency menu
+
+/// "USD (US dollar)" menu: the code with its full name in the interface language, no flags.
+private struct CurrencyMenu: View {
+    var label: String
+    @Binding var selection: CurrencyCode
+
+    var body: some View {
+        Picker(label, selection: $selection) {
+            ForEach(CurrencyCode.allCases) { code in
+                Text("\(code.rawValue) (\(code.localizedName))").tag(code)
+            }
+        }
+        .pickerStyle(.menu)
     }
 }

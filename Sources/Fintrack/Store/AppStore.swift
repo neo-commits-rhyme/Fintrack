@@ -17,7 +17,7 @@ final class AppStore {
 
     // MARK: State
 
-    /// Currently visible screen (not persisted). Drives sidebar + ⌘1–6 shortcuts.
+    /// Currently visible screen (not persisted). Drives sidebar + ⌘1–5 shortcuts.
     var activeSection: AppSection = .dashboard
 
     /// True while the window is in full screen. The window toolbar paints an
@@ -318,8 +318,32 @@ final class AppStore {
         return account
     }
 
+    /// The user's own order first; accounts never placed by hand follow, by name (same rule as the web app).
     private func sortAccounts() {
-        accounts.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        accounts.sort { a, b in
+            switch (a.order, b.order) {
+            case let (x?, y?) where x != y: return x < y
+            case (.some, nil): return true
+            case (nil, .some): return false
+            default: return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+            }
+        }
+    }
+
+    /// Where a new account goes: last, once the user has ordered accounts by hand.
+    private var nextAccountOrder: Int? {
+        accounts.compactMap(\.order).max().map { $0 + 1 }
+    }
+
+    /// Swaps an account with its neighbour above (-1) or below (+1) and numbers every account 0…n so the order sticks.
+    func moveAccount(id: UUID, by step: Int) {
+        sortAccounts()
+        guard let i = accounts.firstIndex(where: { $0.id == id }) else { return }
+        let j = i + step
+        guard accounts.indices.contains(j) else { return }
+        accounts.swapAt(i, j)
+        for k in accounts.indices { accounts[k].order = k }
+        save()
     }
 
     private func save() {
@@ -432,6 +456,8 @@ final class AppStore {
     // MARK: Accounts
 
     func addAccount(_ account: Account) {
+        var account = account
+        if account.order == nil { account.order = nextAccountOrder }
         accounts.append(account)
         sortAccounts()
         save()
@@ -445,7 +471,7 @@ final class AppStore {
         if let existing = accounts.first(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
             return existing
         }
-        let account = Account(name: trimmed.isEmpty ? "Account" : trimmed, currency: currency, kind: kind)
+        let account = Account(name: trimmed.isEmpty ? "Account" : trimmed, currency: currency, kind: kind, order: nextAccountOrder)
         accounts.append(account)
         sortAccounts()
         save()
@@ -744,18 +770,16 @@ enum FTFormat {
         value.isFinite && value > 0 && value < 1e12
     }
 
-    /// Full money string with grouping and the currency's symbol placement.
-    /// Uses U+00A0 no-break space as the grouping separator for suffix currencies —
-    /// wide enough that "23 380 412" reads as grouped at semibold display sizes.
+    /// Full money string with grouping and the currency's symbol placement:
+    /// "125,400 soʻm", "$1,234.50", "1,234.50 ₽" — commas group thousands for every currency, as in the web app.
     static func money(_ amount: Double, currency: CurrencyCode) -> String {
         let formatter = NumberFormatter()
-        // Locale-independent: prefix currencies read "$1,234.50",
-        // suffix currencies read "1 234,5 ₽" / "12 110 soʻm".
+        // Locale-independent: "$1,234.50", "1,234.50 ₽", "12,110 soʻm".
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.numberStyle = .decimal
         formatter.usesGroupingSeparator = true  // POSIX locale turns this off
-        formatter.groupingSeparator = currency.symbolLeading ? "," : "\u{00A0}"
-        formatter.decimalSeparator = currency.symbolLeading ? "." : ","
+        formatter.groupingSeparator = ","
+        formatter.decimalSeparator = "."
         // Whole amounts stay clean ("$350"); fractional ones get the full
         // precision ("$1,368.10", never "$1,368.1").
         let rounded = (abs(amount) * 100).rounded(.toNearestOrAwayFromZero) / 100
@@ -838,21 +862,38 @@ enum FTFormat {
         func format(_ value: Double) -> String {
             guard value.isFinite else { return "" }
             let rounded = (value * 100).rounded(.toNearestOrAwayFromZero) / 100
-            return rounded == rounded.rounded()
+            let plain = rounded == rounded.rounded()
                 ? String(format: "%.0f", rounded)
                 : String(String(format: "%.2f", rounded).reversed().drop(while: { $0 == "0" }).reversed())
+            return FTFormat.groupThousands(plain)
         }
     }
 
-    /// "Today", "Yesterday", or "12 July".
+    /// "50000" → "50,000", "-1234.5" → "-1,234.5": thousands commas for amount fields, like the web app.
+    static func groupThousands(_ plain: String) -> String {
+        var s = Substring(plain)
+        var sign = ""
+        if s.hasPrefix("-") { sign = "-"; s = s.dropFirst() }
+        let parts = s.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+        var digits = Array(parts[0])
+        var out: [Character] = []
+        while digits.count > 3 {
+            out.insert(contentsOf: digits.suffix(3), at: 0)
+            out.insert(",", at: 0)
+            digits.removeLast(3)
+        }
+        out.insert(contentsOf: digits, at: 0)
+        return sign + String(out) + (parts.count > 1 ? "." + parts[1] : "")
+    }
+
+    /// "Today", "Yesterday", or "12 July" (with the year when it differs), in the interface language.
     static func dayLabel(_ date: Date) -> String {
-        if date.isSameDay(as: Date()) { return "Today" }
+        if date.isSameDay(as: Date()) { return L("Today") }
         if let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()),
-           date.isSameDay(as: yesterday) { return "Yesterday" }
-        let formatter = DateFormatter()
-        formatter.dateFormat = date.isSameMonth(as: Date()) || Calendar.current.component(.year, from: date) == Calendar.current.component(.year, from: Date())
-            ? "d MMMM"
-            : "d MMMM yyyy"
-        return formatter.string(from: date)
+           date.isSameDay(as: yesterday) { return L("Yesterday") }
+        let cal = Calendar.current
+        let sameYear = cal.component(.year, from: date) == cal.component(.year, from: Date())
+        return L10n.dayMonth(cal.component(.day, from: date), cal.component(.month, from: date) - 1,
+                             year: sameYear ? nil : cal.component(.year, from: date))
     }
 }

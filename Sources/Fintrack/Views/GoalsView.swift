@@ -12,20 +12,21 @@ struct GoalsView: View {
     @State private var fundingGoal: Goal?
 
     var body: some View {
-        FTScreen("Goals", subtitle: "Save toward what matters") {
+        FTScreen(L("Goals")) {
+            // Neutral, as on the web.
             Button {
                 isAddingGoal = true
             } label: {
-                Label("Add", systemImage: "plus")
+                Label(L("New goal"), systemImage: "plus")
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.glass)
         } content: {
             if store.goals.isEmpty {
                 GlassCard {
                     EmptyStateView(
                         icon: "target",
-                        title: "No goals yet",
-                        message: "Create a goal — a trip, a laptop, an emergency fund — then add funds whenever you set money aside."
+                        title: L("No goals yet"),
+                        message: L("Create a goal, like a trip or a laptop, then add funds when you set money aside.")
                     )
                 }
             } else {
@@ -92,24 +93,30 @@ private struct GoalCardView: View {
                             Image(systemName: goal.icon)
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(.secondary)
-                            Text(goal.name)
+                            // User data: shown as typed, never translated.
+                            Text(verbatim: goal.name)
                                 .font(.system(size: 17, weight: .semibold))
                                 .lineLimit(1)
                         }
 
+                        // A long amount wraps onto a second line rather than
+                        // shrinking or truncating (the web's overflow-wrap).
                         Text(store.format(goal.saved, in: goal.currency))
                             .font(.system(size: 24, weight: .semibold))
                             .monospacedDigit()
                             .kerning(-0.3)
                             .contentTransition(.numericText())
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         Group {
                             if goal.isComplete {
-                                Text("of \(store.format(goal.target, in: goal.currency))")
+                                Text(L("of {target}", ["target": store.format(goal.target, in: goal.currency)]))
                             } else {
-                                Text("of \(store.format(goal.target, in: goal.currency)) · \(store.format(goal.remaining, in: goal.currency)) to go")
+                                Text(L("of {target} · {amount} to go", [
+                                    "target": store.format(goal.target, in: goal.currency),
+                                    "amount": store.format(goal.remaining, in: goal.currency),
+                                ]))
                             }
                         }
                         .font(.system(size: 12))
@@ -121,7 +128,7 @@ private struct GoalCardView: View {
                         if goal.isComplete {
                             HStack(spacing: 5) {
                                 Image(systemName: "checkmark.seal.fill")
-                                Text("Reached")
+                                Text(L("Reached"))
                             }
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(FT.income)
@@ -142,7 +149,7 @@ private struct GoalCardView: View {
 
                 HStack {
                     if !goal.isComplete {
-                        Button("Add funds") {
+                        Button(L("Add funds")) {
                             onAddFunds()
                         }
                         .buttonStyle(.glass)
@@ -152,9 +159,9 @@ private struct GoalCardView: View {
                     Spacer()
 
                     Menu {
-                        Button("Edit Goal") { onEdit() }
+                        Button(L("Edit goal")) { onEdit() }
                         Divider()
-                        Button("Delete Goal…", role: .destructive) {
+                        Button(L("Delete goal…"), role: .destructive) {
                             isConfirmingDelete = true
                         }
                     } label: {
@@ -168,21 +175,25 @@ private struct GoalCardView: View {
                     .buttonStyle(.plain)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .accessibilityLabel("Options for \(goal.name)")
+                    .help(L("Options for {name}", ["name": goal.name]))
+                    .accessibilityLabel(L("Options for {name}", ["name": goal.name]))
                 }
             }
         }
         .confirmationDialog(
-            "Delete “\(goal.name)”?",
+            L("Delete “{name}”?", ["name": goal.name]),
             isPresented: $isConfirmingDelete,
             titleVisibility: .visible
         ) {
-            Button("Delete Goal", role: .destructive) {
+            Button(L("Delete goal"), role: .destructive) {
                 store.deleteGoal(id: goal.id)
             }
-            Button("Cancel", role: .cancel) {}
+            Button(L("Cancel"), role: .cancel) {}
         } message: {
-            Text("This removes the goal and its \(store.format(goal.saved, in: goal.currency)) of tracked progress. Your transactions are not affected.")
+            Text(L(
+                "This removes the goal and its {amount} of tracked progress. Your transactions are not affected.",
+                ["amount": store.format(goal.saved, in: goal.currency)]
+            ))
         }
     }
 }
@@ -212,18 +223,18 @@ private struct DeadlineChip: View {
         let calendar = Calendar.current
         let today = Date().startOfDay
         let due = deadline.startOfDay
-        if due < today { return ("Overdue", true) }
+        if due < today { return (L("Overdue"), true) }
 
         let days = calendar.dateComponents([.day], from: today, to: due).day ?? 0
-        if days == 0 { return ("Due today", false) }
+        if days == 0 { return (L("Due today"), false) }
 
         let months = calendar.dateComponents([.month], from: today, to: due).month ?? 0
         // Calendar counts 31 Jan → 28 Feb as "1 month"; only say months once a
         // real month's worth of days has passed, so 28 days reads as days.
         if months >= 1 && days >= 28 {
-            return (months == 1 ? "1 month left" : "\(months) months left", false)
+            return (L("{n} month left|{n} months left", ["n": months]), false)
         }
-        return (days == 1 ? "1 day left" : "\(days) days left", false)
+        return (L("{n} day left|{n} days left", ["n": days]), false)
     }
 }
 
@@ -247,8 +258,8 @@ private struct GoalFundsSheet: View {
 
     var body: some View {
         FTSheet(
-            title: "Add funds to \(goal.name)",
-            saveTitle: "Add",
+            title: L("Add funds to {name}", ["name": goal.name]),
+            saveTitle: L("Add"),
             canSave: canSave,
             onSave: {
                 guard let amount, FTFormat.isValidAmount(amount) else { return }
@@ -256,13 +267,16 @@ private struct GoalFundsSheet: View {
             }
         ) {
             Section {
-                TextField("Amount", value: $amount, format: .amount, prompt: Text("0"))
+                TextField(L("Amount"), value: $amount, format: .amount, prompt: Text("0"))
                     .monospacedDigit()
 
                 CurrencyPicker(selection: $currency)
 
                 if currency != goal.currency {
-                    Text("= \(store.format(store.convert(amount ?? 0, from: currency, to: goal.currency), in: goal.currency)) in \(goal.currency.rawValue)")
+                    Text(L("= {amount} in {currency}", [
+                        "amount": store.format(store.convert(amount ?? 0, from: currency, to: goal.currency), in: goal.currency),
+                        "currency": goal.currency.rawValue,
+                    ]))
                         .font(FT.captionFont)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -270,7 +284,10 @@ private struct GoalFundsSheet: View {
                         .animation(.snappy, value: amount)
                 }
             } footer: {
-                Text("Currently \(store.format(goal.saved, in: goal.currency)) of \(store.format(goal.target, in: goal.currency)) saved.")
+                Text(L("Currently {saved} of {target} saved.", [
+                    "saved": store.format(goal.saved, in: goal.currency),
+                    "target": store.format(goal.target, in: goal.currency),
+                ]))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -323,12 +340,12 @@ private struct GoalEditorSheet: View {
 
     var body: some View {
         FTSheet(
-            title: existing == nil ? "New Goal" : "Edit Goal",
+            title: existing == nil ? L("New goal") : L("Edit goal"),
             canSave: canSave,
             onSave: save
         ) {
             Section {
-                TextField("Name", text: $name, prompt: Text("e.g. Emergency fund"))
+                TextField(L("Name"), text: $name, prompt: Text(L("e.g. Emergency fund")))
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     // One container so the chips' glass samples the background
@@ -348,11 +365,11 @@ private struct GoalEditorSheet: View {
             }
 
             Section {
-                TextField("Target", value: $target, format: .amount, prompt: Text("Amount to save"))
+                TextField(L("Target"), value: $target, format: .amount, prompt: Text(L("Amount to save")))
                     .monospacedDigit()
 
                 if existing != nil {
-                    TextField("Saved so far", value: $saved, format: .amount)
+                    TextField(L("Saved so far"), value: $saved, format: .amount)
                         .monospacedDigit()
                 }
 
@@ -369,11 +386,11 @@ private struct GoalEditorSheet: View {
             }
 
             Section {
-                Toggle("Deadline", isOn: $hasDeadline.animation(.snappy))
+                Toggle(L("Deadline"), isOn: $hasDeadline.animation(.snappy))
 
                 if hasDeadline {
                     DatePicker(
-                        "Date",
+                        L("Date"),
                         selection: $deadline,
                         in: Date()...,
                         displayedComponents: .date
@@ -422,7 +439,7 @@ private struct IconChip: View {
             isSelected ? Glass.regular.tint(FT.accent).interactive() : Glass.regular.interactive(),
             in: .circle
         )
-        .accessibilityLabel(Account.iconLabel(symbol))
+        .accessibilityLabel(L(Account.iconLabel(symbol)))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

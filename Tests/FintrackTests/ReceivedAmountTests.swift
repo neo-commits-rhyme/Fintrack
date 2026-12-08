@@ -55,7 +55,9 @@ struct ReceivedAmountTests {
         #expect(f.format(40) == "40")
         #expect(f.format(40.5) == "40.5")
         #expect(f.format(40.25) == "40.25")
-        #expect(f.format(12_110) == "12110")
+        #expect(f.format(12_110) == "12,110")
+        #expect(f.format(1_234_567.5) == "1,234,567.5")
+        #expect((try? f.parseStrategy.parse("12,110")) == 12_110)
         #expect(f.format(.infinity) == "")
     }
 }

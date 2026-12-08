@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Settings: display currency, a read-only glance at exchange rates,
-/// data management (reset / erase), and the about card.
+/// Settings: display currency, language, a read-only glance at exchange rates
+/// (edited in the Converter), data management (sample data / erase), and the about card.
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
 
@@ -9,9 +9,10 @@ struct SettingsView: View {
     @State private var isConfirmingErase = false
 
     var body: some View {
-        FTScreen("Settings", subtitle: "Currency, rates and data") {
+        FTScreen(L("Settings")) {
             VStack(alignment: .leading, spacing: FT.gridSpacing) {
                 displayCurrencyCard
+                languageCard
                 exchangeRatesCard
                 dataCard
                 aboutCard
@@ -27,29 +28,55 @@ struct SettingsView: View {
 
         return GlassCard {
             VStack(alignment: .leading, spacing: 12) {
-                cardTitle("Display currency")
+                cardTitle(L("Display currency"))
 
-                Text("Every total in Fintrack is shown in this currency, converted with your rates.")
-                    .font(FT.captionFont)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Picker("Display currency", selection: $store.displayCurrency) {
+                Picker(L("Show totals in"), selection: $store.displayCurrency) {
                     ForEach(CurrencyCode.allCases) { code in
-                        Text("\(code.flag) \(code.rawValue) — \(code.displayName)")
+                        Text("\(code.rawValue) (\(code.localizedName))")
                             .tag(code)
                     }
                 }
                 .pickerStyle(.menu)
-                .labelsHidden()
                 .fixedSize()
                 .padding(.top, 2)
 
-                Text("Example: your balance is \(Text(store.format(store.balance, in: store.displayCurrency)).fontWeight(.semibold).monospacedDigit())")
-                .font(FT.captionFont)
-                .foregroundStyle(.secondary)
-                .contentTransition(.numericText())
-                .animation(.snappy, value: store.displayCurrency)
+                exampleLine
+                    .font(FT.captionFont)
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: store.displayCurrency)
+            }
+        }
+    }
+
+    /// "Example: your balance is **$1,234.50**", with the amount set apart wherever the language puts it.
+    private var exampleLine: Text {
+        let sentence = L("Example: your balance is {amount}")
+        let amount = Text(store.format(store.balance, in: store.displayCurrency))
+            .fontWeight(.semibold)
+            .monospacedDigit()
+            .foregroundStyle(.primary)
+        guard let slot = sentence.range(of: "{amount}") else { return Text(sentence) }
+        return Text("\(String(sentence[..<slot.lowerBound]))\(amount)\(String(sentence[slot.upperBound...]))")
+    }
+
+    // MARK: Language
+
+    private var languageCard: some View {
+        @Bindable var language = LanguageSettings.shared
+
+        return GlassCard {
+            VStack(alignment: .leading, spacing: 12) {
+                cardTitle(L("Language"))
+                // Each language is written in itself, so it can be found whatever is showing now.
+                GlassSegmentedPicker(
+                    options: Lang.allCases,
+                    title: \.nativeName,
+                    selection: $language.lang
+                )
+                // A group label, so each button keeps its own name (English, Русский, Oʻzbekcha) for VoiceOver.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(L("Language"))
             }
         }
     }
@@ -59,9 +86,9 @@ struct SettingsView: View {
     private var exchangeRatesCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 12) {
-                cardTitle("Exchange rates")
+                cardTitle(L("Exchange rates"))
 
-                Text("Fintrack never fetches rates from the internet — every conversion uses the rates you set yourself.")
+                Text(L("Fintrack never fetches rates from the internet. Every conversion uses the rates you set."))
                     .font(FT.captionFont)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -72,16 +99,19 @@ struct SettingsView: View {
                 }
                 .padding(.vertical, 2)
 
-                Label("Edit any rate in Converter → Your exchange rates.", systemImage: "arrow.left.arrow.right.circle")
-                    .font(FT.captionFont)
-                    .foregroundStyle(.secondary)
+                Button {
+                    store.activeSection = .converter
+                } label: {
+                    Label(L("Edit rates in Converter"), systemImage: "arrow.left.arrow.right")
+                }
+                .buttonStyle(.glass)
             }
         }
     }
 
     private func rateRow(for code: CurrencyCode) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("\(code.flag) 1 \(code.rawValue)")
+            Text("1 \(code.rawValue)")
                 .font(FT.bodyFont)
             Spacer()
             Text("= \(store.format(currentRate(for: code), in: .uzs))")
@@ -102,27 +132,27 @@ struct SettingsView: View {
     private var dataCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 14) {
-                cardTitle("Data")
+                cardTitle(L("Data"))
 
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Button("Load sample data") {
+                    Button(L("Load sample data")) {
                         isConfirmingReset = true
                     }
                     .buttonStyle(.glass)
                     .confirmationDialog(
-                        "Load sample data?",
+                        L("Load sample data?"),
                         isPresented: $isConfirmingReset,
                         titleVisibility: .visible
                     ) {
-                        Button("Load Sample Data") {
+                        Button(L("Load sample data")) {
                             store.resetToSampleData()
                         }
-                        Button("Cancel", role: .cancel) {}
+                        Button(L("Cancel"), role: .cancel) {}
                     } message: {
-                        Text("Your accounts, transactions, budgets and goals will be replaced with a demo dataset. Your display currency and exchange rates are kept.")
+                        Text(L("Your transactions, budgets, goals and accounts will be replaced with a demo dataset. Your display currency and exchange rates are kept."))
                     }
 
-                    Text("Replaces everything with a demo dataset — handy for a quick tour.")
+                    Text(L("Replaces your transactions, budgets, goals and accounts with a demo dataset."))
                         .font(FT.captionFont)
                         .foregroundStyle(.secondary)
 
@@ -130,25 +160,25 @@ struct SettingsView: View {
                 }
 
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Button("Erase all data", role: .destructive) {
+                    Button(L("Erase all data"), role: .destructive) {
                         isConfirmingErase = true
                     }
                     .buttonStyle(.glass)
                     .tint(FT.expense)
                     .confirmationDialog(
-                        "Erase all data?",
+                        L("Erase all data?"),
                         isPresented: $isConfirmingErase,
                         titleVisibility: .visible
                     ) {
-                        Button("Erase Everything", role: .destructive) {
+                        Button(L("Erase everything"), role: .destructive) {
                             store.eraseAll()
                         }
-                        Button("Cancel", role: .cancel) {}
+                        Button(L("Cancel"), role: .cancel) {}
                     } message: {
-                        Text("Every account, transaction, budget and goal will be permanently deleted. Your display currency and exchange rates are kept. This cannot be undone.")
+                        Text(L("Every transaction, budget, goal and account will be permanently deleted. This cannot be undone."))
                     }
 
-                    Text("Removes every account, transaction, budget and goal. This cannot be undone.")
+                    Text(L("Removes every transaction, budget, goal and account. This cannot be undone."))
                         .font(FT.captionFont)
                         .foregroundStyle(.secondary)
 
@@ -164,17 +194,17 @@ struct SettingsView: View {
         GlassCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
-                    appMark
+                    BrandMark(size: 44)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Fintrack 1.1")
                             .font(.system(size: 17, weight: .semibold))
-                        Text("Personal finance for macOS")
+                        Text(L("Personal finance for macOS"))
                             .font(FT.captionFont)
                             .foregroundStyle(.secondary)
                     }
                 }
 
-                Text("Budgets, goals and a converter that trusts your rates. Built with SwiftUI and Liquid Glass; the web app shares the same file.")
+                Text(L("Budgets, goals and a converter that trusts your rates. Built with SwiftUI and Liquid Glass; the web app shares the same file."))
                     .font(FT.captionFont)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -189,22 +219,14 @@ struct SettingsView: View {
         }
     }
 
-    private var appMark: some View {
-        BrandMark(size: 44)
-    }
-
     private var countsLine: String {
         [
-            pluralized(store.transactions.count, "transaction"),
-            pluralized(store.budgets.count, "budget"),
-            pluralized(store.goals.count, "goal"),
-            pluralized(store.accounts.count, "account"),
+            L("{n} transaction|{n} transactions", ["n": store.transactions.count]),
+            L("{n} budget|{n} budgets", ["n": store.budgets.count]),
+            L("{n} goal|{n} goals", ["n": store.goals.count]),
+            L("{n} account|{n} accounts", ["n": store.accounts.count]),
         ]
         .joined(separator: " · ")
-    }
-
-    private func pluralized(_ count: Int, _ noun: String) -> String {
-        "\(count) \(noun)\(count == 1 ? "" : "s")"
     }
 
     // MARK: Shared bits

@@ -214,6 +214,34 @@ enum AccountKind: String, Codable, CaseIterable, Identifiable {
     var title: String { self == .regular ? "Regular" : "Debt" }
 }
 
+/// The colours an account can wear (shared with the web app's file format: the same lower-case names).
+enum AccountTint: String, Codable, CaseIterable, Identifiable {
+    case blue, indigo, purple, pink, red, orange, yellow, green, mint, teal, cyan, brown, gray
+
+    var id: String { rawValue }
+
+    var color: Color {
+        switch self {
+        case .green: .green
+        case .mint: .mint
+        case .pink: .pink
+        case .orange: .orange
+        case .red: .red
+        case .blue: .blue
+        case .brown: .brown
+        case .yellow: .yellow
+        case .teal: .teal
+        case .purple: .purple
+        case .indigo: .indigo
+        case .cyan: .cyan
+        case .gray: .gray
+        }
+    }
+
+    /// English name; show it through `L()`.
+    var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+}
+
 /// A place money lives: cash, a bank card, a savings account — or a debt,
 /// whose balance is negative and pulls the total down.
 struct Account: Identifiable, Codable, Hashable {
@@ -227,6 +255,10 @@ struct Account: Identifiable, Codable, Hashable {
     var kind: AccountKind = .regular
     /// Whether this account participates in the headline total balance.
     var includeInTotal: Bool = true
+    /// Card and badge colour; nil = the default (accent, or expense red for debts).
+    var color: AccountTint? = nil
+    /// Position the user moved it to; accounts without one follow, by name.
+    var order: Int? = nil
 
     static let icons = [
         "creditcard.fill", "banknote.fill", "building.columns.fill",
@@ -263,7 +295,9 @@ struct Account: Identifiable, Codable, Hashable {
         currency: CurrencyCode,
         openingBalance: Double = 0,
         kind: AccountKind = .regular,
-        includeInTotal: Bool = true
+        includeInTotal: Bool = true,
+        color: AccountTint? = nil,
+        order: Int? = nil
     ) {
         self.id = id
         self.name = name
@@ -272,12 +306,14 @@ struct Account: Identifiable, Codable, Hashable {
         self.openingBalance = openingBalance
         self.kind = kind
         self.includeInTotal = includeInTotal
+        self.color = color
+        self.order = order
     }
 
     // Lenient decoding so files saved before `kind`/`includeInTotal` existed
     // still load with sensible defaults.
     private enum CodingKeys: String, CodingKey {
-        case id, name, icon, currency, openingBalance, kind, includeInTotal
+        case id, name, icon, currency, openingBalance, kind, includeInTotal, color, order
     }
 
     init(from decoder: Decoder) throws {
@@ -289,7 +325,19 @@ struct Account: Identifiable, Codable, Hashable {
         openingBalance = try c.decodeIfPresent(Double.self, forKey: .openingBalance) ?? 0
         kind = try c.decodeIfPresent(AccountKind.self, forKey: .kind) ?? .regular
         includeInTotal = try c.decodeIfPresent(Bool.self, forKey: .includeInTotal) ?? true
+        // An unknown colour name or a non-numeric order is dropped, never a load failure.
+        color = (try? c.decodeIfPresent(AccountTint.self, forKey: .color)) ?? nil
+        if let whole = try? c.decodeIfPresent(Int.self, forKey: .order) {
+            order = whole
+        } else if let real = try? c.decodeIfPresent(Double.self, forKey: .order), real.isFinite {
+            order = Int(real)
+        } else {
+            order = nil
+        }
     }
+
+    /// The colour this account wears: its own, else the accent (expense red for debts).
+    var tintColor: Color { color?.color ?? (kind == .debt ? FT.expense : FT.accent) }
 }
 
 // MARK: - Transaction

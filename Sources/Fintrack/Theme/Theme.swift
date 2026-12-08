@@ -8,29 +8,33 @@ import AppKit
 /// cards sit on standard materials over an ambient mesh-gradient window background.
 enum FT {
 
-    /// The single interactive accent — adaptive: Apple Action Blue on the
-    /// quiet light theme, emerald green on the dark glass theme.
+    /// The single interactive accent, adaptive: the brand green on the light
+    /// theme (soft mint paper), the brand mint on the dark glass theme.
     static let accent = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             // Dark: the brand mint (oklch 0.82 0.16 165) — a different green from
             // income, so "interactive" and "money in" never share a colour.
-            // Light: action blue snapped into sRGB (oklch 0.52 0.172 255).
+            // Light: the same hue deepened until it holds contrast on white
+            // (oklch 0.5 0.104 165, #047554): 5.7:1 with white text, 5.2:1 as
+            // text on the window background.
             ? NSColor(srgbRed: 0.214, green: 0.894, blue: 0.667, alpha: 1)
-            : NSColor(srgbRed: 0.0, green: 0.402, blue: 0.786, alpha: 1)
+            : NSColor(srgbRed: 0.016, green: 0.460, blue: 0.330, alpha: 1)
     })
 
-    /// Companion tone for gradients (app mark): indigo in light, teal in dark.
+    /// Companion tone for gradients (app mark): a deeper brand green in light
+    /// (oklch 0.42 0.088 165, #015C41), teal in dark.
     static let accentDeep = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor(srgbRed: 0.0, green: 0.516, blue: 0.474, alpha: 1)
-            : NSColor(srgbRed: 0.366, green: 0.303, blue: 0.745, alpha: 1)
+            : NSColor(srgbRed: 0.003, green: 0.360, blue: 0.254, alpha: 1)
     })
 
     /// Income and expense are appearance-aware and measured: ≥ 4.5:1 on the
-    /// card surface in both themes (light oklch 0.52/150 and 0.55/25; dark
-    /// 0.87/145 and 0.84/30). Never used for interaction — that is `accent`.
+    /// card surface in both themes (light oklch 0.5/145 and 0.55/25; dark
+    /// 0.87/145 and 0.84/30). Light income sits 20° from the light accent, as
+    /// in dark. Never used for interaction — that is `accent`.
     /// Text on an accent-filled control: near-black on the dark mint, white on
-    /// the light blue — measured ≥ 7:1 both ways.
+    /// the light green — at least 5.7:1 both ways.
     static let accentForeground = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor(srgbRed: 0.05, green: 0.12, blue: 0.09, alpha: 1)
@@ -40,7 +44,7 @@ enum FT {
     static let income = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor(srgbRed: 0.525, green: 0.946, blue: 0.547, alpha: 1)
-            : NSColor(srgbRed: 0.0, green: 0.496, blue: 0.221, alpha: 1)
+            : NSColor(srgbRed: 0.136, green: 0.464, blue: 0.174, alpha: 1)
     })
     static let expense = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -90,9 +94,10 @@ struct FTBackground: View {
                     )
                 }
             } else {
-                // Light mode is Apple-Store quiet: flat parchment canvas,
-                // white hairline cards — no gradients (per the Apple DESIGN.md).
-                Color(red: 0.961, green: 0.961, blue: 0.969)
+                // Light mode is soft mint paper: a still canvas with two faint
+                // green washes, white hairline cards on top. No drift here,
+                // matching the web app's light theme.
+                Self.lightWash
             }
         }
         .ignoresSafeArea()
@@ -117,11 +122,38 @@ struct FTBackground: View {
         ]
     }
 
-    private static let lightColors: [Color] = [
-        Color(red: 0.90, green: 0.91, blue: 0.97), Color(red: 0.82, green: 0.88, blue: 0.99), Color(red: 0.80, green: 0.90, blue: 0.97),
-        Color(red: 0.90, green: 0.85, blue: 0.98), Color(red: 0.85, green: 0.90, blue: 1.00), Color(red: 0.78, green: 0.90, blue: 0.96),
-        Color(red: 0.93, green: 0.90, blue: 0.97), Color(red: 0.84, green: 0.89, blue: 0.99), Color(red: 0.82, green: 0.92, blue: 0.96),
-    ]
+    // Light canvas, converted from the web tokens (oklch → sRGB):
+    // background oklch(0.97 0.006 170) #F1F6F4, wash A oklch(0.95 0.035 160)
+    // #DBF6E7, wash B oklch(0.958 0.022 200) #E1F6F7.
+    private static let lightCanvas = Color(red: 0.947, green: 0.966, blue: 0.958)
+    private static let lightWashA = Color(red: 0.860, green: 0.966, blue: 0.904)
+    private static let lightWashB = Color(red: 0.883, green: 0.965, blue: 0.968)
+
+    /// The web's light backdrop: `radial-gradient(60% 55% at 30% 60%, A,
+    /// transparent 70%)` and `radial-gradient(55% 50% at 75% 50%, B,
+    /// transparent 70%)` over the canvas.
+    private static var lightWash: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack(alignment: .topLeading) {
+                lightCanvas
+                blob(lightWashA, radii: CGSize(width: 0.60 * w, height: 0.55 * h), center: CGPoint(x: 0.30 * w, y: 0.60 * h))
+                blob(lightWashB, radii: CGSize(width: 0.55 * w, height: 0.50 * h), center: CGPoint(x: 0.75 * w, y: 0.50 * h))
+            }
+        }
+    }
+
+    /// One elliptical wash: full colour at the centre, clear at 70% of its radii.
+    private static func blob(_ color: Color, radii: CGSize, center: CGPoint) -> some View {
+        EllipticalGradient(
+            stops: [.init(color: color, location: 0), .init(color: color.opacity(0), location: 0.7)],
+            center: .center,
+            startRadiusFraction: 0,
+            endRadiusFraction: 0.5
+        )
+        .frame(width: radii.width * 2, height: radii.height * 2)
+        .position(center)
+    }
 
     private static let darkColors: [Color] = [
         // Top row near-black so it blends with the macOS-reserved menu-bar
@@ -139,12 +171,18 @@ struct FTBackground: View {
 /// is reserved for the floating control layer.
 ///
 /// Dark mode: translucent thin material + white rim glow over the mesh.
-/// Light mode: more opaque material + dark hairline + soft shadow, so cards
-/// stay visible against the pale backdrop.
+/// Light mode: opaque white card + teal-leaning hairline + the web's soft
+/// two-layer shadow, so cards stay visible against the pale mint backdrop.
 private struct GlassCardSurface: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     var cornerRadius: CGFloat
     var tint: Color?
+
+    /// Light hairline: oklch(0.3 0.03 180) (#1C332E), a near-black that leans
+    /// teal like the rest of the light neutrals.
+    private static let lightHairline = Color(red: 0.111, green: 0.199, blue: 0.182).opacity(0.12)
+    /// oklch(0.3 0.04 180) at 5% (#14342F).
+    private static let lightShadow = Color(red: 0.077, green: 0.205, blue: 0.182).opacity(0.05)
 
     func body(content: Content) -> some View {
         let isDark = scheme == .dark
@@ -158,10 +196,20 @@ private struct GlassCardSurface: ViewModifier {
                 }
                 .background(
                     // Dark: translucent material glowing over the mesh.
-                    // Light: opaque white card, Apple-Store style.
+                    // Light: opaque white card on mint paper.
                     isDark ? AnyShapeStyle(.thinMaterial) : AnyShapeStyle(Color.white),
                     in: .rect(cornerRadius: cornerRadius, style: .continuous)
                 )
+                .background {
+                    // Light only: the web's card shadow, tinted the same teal
+                    // as the hairline (oklch 0.3 0.04 180 at 5%, two layers).
+                    if !isDark {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .fill(Color.white)
+                            .shadow(color: Self.lightShadow, radius: 1, y: 1)
+                            .shadow(color: Self.lightShadow, radius: 8, y: 4)
+                    }
+                }
             }
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -172,7 +220,7 @@ private struct GlassCardSurface: ViewModifier {
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ))
-                            : AnyShapeStyle(Color.black.opacity(0.12)),
+                            : AnyShapeStyle(Self.lightHairline),
                         lineWidth: 1
                     )
                     .allowsHitTesting(false)

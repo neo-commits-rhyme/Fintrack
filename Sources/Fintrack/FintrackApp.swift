@@ -151,6 +151,8 @@ struct WindowConfigurator: NSViewRepresentable {
 @main
 struct FintrackApp: App {
     @State private var store = AppStore()
+    /// Read in `commands` so the menus are rebuilt in the new language.
+    @State private var language = LanguageSettings.shared
 
     init() {
         // Running from `swift run` has no app bundle — promote to a regular
@@ -172,23 +174,35 @@ struct FintrackApp: App {
         .windowBackgroundDragBehavior(.enabled)
         .defaultSize(width: 1280, height: 820)
         .commands {
+            let _ = language.lang
+            // There is no Settings scene: Settings is a screen in the main
+            // window, opened from the app menu with ⌘, like any Mac app.
+            CommandGroup(replacing: .appSettings) {
+                let _ = language.lang
+                Button(L("Settings…")) { store.activeSection = .settings }
+                    .keyboardShortcut(",", modifiers: .command)
+            }
             CommandGroup(replacing: .newItem) {
-                Button("New Transaction") {
+                let _ = language.lang
+                Button(L("New transaction")) {
                     store.activeSection = .transactions
                     store.newTransactionRequested = true
                 }
                 .keyboardShortcut("n", modifiers: .command)
-                Button("Import Bank Statement…") {
+                Button(L("Import bank statement") + "…") {
                     store.activeSection = .transactions
                     store.importStatementRequested = true
                 }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
             }
-            CommandMenu("Go") {
-                ForEach(Array(AppSection.allCases.enumerated()), id: \.element) { index, section in
+            CommandMenu(L("Go")) {
+                let _ = language.lang
+                ForEach(Array(AppSection.navigation.enumerated()), id: \.element) { index, section in
                     Button(section.title) { store.activeSection = section }
                         .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
                 }
+                Divider()
+                Button(AppSection.converter.title) { store.activeSection = .converter }
             }
         }
     }

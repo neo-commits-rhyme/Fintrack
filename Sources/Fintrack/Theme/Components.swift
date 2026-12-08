@@ -247,9 +247,9 @@ struct BrandMark: View {
 // MARK: - Balance split
 
 /// A multi-currency balance: the display currency (or the largest holding)
-/// takes the big line; every other currency becomes a chip with its flag,
-/// its own amount, and what it is worth in the display currency. Money
-/// stays in the currency it actually sits in — no "|" wall of numbers.
+/// takes the big line; every other currency becomes a chip with its own
+/// amount and what it is worth in the display currency. Money stays in the
+/// currency it actually sits in, with no "|" wall of numbers.
 struct BalanceSplitView: View {
     @Environment(AppStore.self) private var store
     /// Point size of the primary figure (44 on the dashboard, 30 on Accounts).
@@ -273,7 +273,7 @@ struct BalanceSplitView: View {
                         chip(item.currency, item.amount)
                     }
                 }
-                .accessibilityLabel("Also held in")
+                .accessibilityLabel(L("Also held in"))
             }
         }
         .animation(.snappy, value: store.balanceSplitText)
@@ -281,8 +281,6 @@ struct BalanceSplitView: View {
 
     private func chip(_ currency: CurrencyCode, _ amount: Double) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Text(currency.flag)
-                .font(.system(size: 13))
             Text(store.format(amount, in: currency))
                 .font(.system(size: 15, weight: .semibold))
                 .monospacedDigit()
@@ -291,8 +289,7 @@ struct BalanceSplitView: View {
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 12)
+        .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.quaternary, lineWidth: 1))
@@ -378,15 +375,18 @@ struct GlassSegmentedPicker<T: Hashable>: View {
 
 // MARK: - Currency picker
 
-/// Flag + code menu picker used everywhere a currency is chosen.
+/// Currency-code menu picker used everywhere a currency is chosen. Codes
+/// only, as on the web: flag emoji read as decoration, not information.
 struct CurrencyPicker: View {
-    var label: String = "Currency"
+    var label: String = L("Currency")
     @Binding var selection: CurrencyCode
 
     var body: some View {
         Picker(label, selection: $selection) {
             ForEach(CurrencyCode.allCases) { code in
-                Text("\(code.flag) \(code.rawValue)").tag(code)
+                Text(verbatim: code.rawValue)
+                    .tag(code)
+                    .accessibilityLabel(code.localizedName)
             }
         }
         .pickerStyle(.menu)
@@ -419,10 +419,10 @@ struct EmptyStateView: View {
 
 // MARK: - Sheet scaffold
 
-/// Consistent chrome for every add/edit sheet: title, form content, Cancel/Save.
+/// Consistent chrome for every add/edit sheet: title, form content, Cancel and Save.
 struct FTSheet<Content: View>: View {
     var title: String
-    var saveTitle: String = "Save"
+    var saveTitle: String = L("Save")
     var canSave: Bool
     var onSave: () -> Void
     @ViewBuilder var content: Content
@@ -430,7 +430,7 @@ struct FTSheet<Content: View>: View {
 
     init(
         title: String,
-        saveTitle: String = "Save",
+        saveTitle: String = L("Save"),
         canSave: Bool,
         onSave: @escaping () -> Void,
         @ViewBuilder content: () -> Content
@@ -455,7 +455,7 @@ struct FTSheet<Content: View>: View {
                 .scrollContentBackground(.hidden)
 
             HStack {
-                Button("Cancel", role: .cancel) { dismiss() }
+                Button(L("Cancel"), role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button(saveTitle) {

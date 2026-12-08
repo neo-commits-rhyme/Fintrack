@@ -19,10 +19,10 @@ struct FormattingTests {
         #expect(FTFormat.money(1_234.56, currency: .jpy) == "¥1,235")
     }
 
-    @Test func suffixCurrenciesUseNoBreakSpaceGroupingAndComma() {
-        #expect(FTFormat.money(12_110, currency: .uzs) == "12\(nbsp)110\(nbsp)soʻm")
-        #expect(FTFormat.money(23_380_412, currency: .uzs) == "23\(nbsp)380\(nbsp)412\(nbsp)soʻm")
-        #expect(FTFormat.money(1_234.5, currency: .rub) == "1\(nbsp)234,50\(nbsp)₽")
+    @Test func suffixCurrenciesUseCommaGroupingAndDotDecimals() {
+        #expect(FTFormat.money(12_110, currency: .uzs) == "12,110\(nbsp)soʻm")
+        #expect(FTFormat.money(23_380_412, currency: .uzs) == "23,380,412\(nbsp)soʻm")
+        #expect(FTFormat.money(1_234.5, currency: .rub) == "1,234.50\(nbsp)₽")
         #expect(FTFormat.money(500, currency: .kzt) == "500\(nbsp)₸")
         #expect(!FTFormat.money(12_110, currency: .uzs).contains(" "), "must not use a plain breaking space")
     }
@@ -49,14 +49,13 @@ struct FormattingTests {
     func zeroDecimalCurrenciesNeverShowDecimals(code: CurrencyCode) {
         for amount in [0.4, 12.75, 1_234.56, 99.99] {
             let s = FTFormat.money(amount, currency: code)
-            // Prefix currencies use "." as decimal separator, suffix ones ",".
-            let decimalSeparator = code.symbolLeading ? "." : ","
-            #expect(!s.contains(decimalSeparator), "\(amount) \(code) → \(s)")
+            // Every currency uses "." as the decimal separator (commas group thousands).
+            #expect(!s.contains("."), "\(amount) \(code) → \(s)")
         }
     }
 
     @Test func negativeUsesUnicodeMinusBeforeSymbol() {
-        #expect(FTFormat.money(-45_000, currency: .uzs) == "\(minus)45\(nbsp)000\(nbsp)soʻm")
+        #expect(FTFormat.money(-45_000, currency: .uzs) == "\(minus)45,000\(nbsp)soʻm")
         #expect(FTFormat.money(-12.5, currency: .usd) == "\(minus)$12.50")
         #expect(!FTFormat.money(-1, currency: .usd).contains("-"), "ASCII hyphen-minus must not be used")
     }
@@ -79,20 +78,20 @@ struct FormattingTests {
     func roundingIsHalfAwayFromZero() {
         #expect(FTFormat.money(2.5, currency: .uzs) == "3\(nbsp)soʻm")
         #expect(FTFormat.money(0.125, currency: .usd) == "$0.13")
-        #expect(FTFormat.money(12_110.5, currency: .uzs) == "12\(nbsp)111\(nbsp)soʻm")
+        #expect(FTFormat.money(12_110.5, currency: .uzs) == "12,111\(nbsp)soʻm")
     }
 
     @Test func moneyIsLocaleIndependent() {
         // Same output regardless of the machine's locale — formatter pins en_US_POSIX.
         #expect(FTFormat.money(1_234_567.89, currency: .usd) == "$1,234,567.89")
-        #expect(FTFormat.money(1_234_567.89, currency: .rub) == "1\(nbsp)234\(nbsp)567,89\(nbsp)₽")
+        #expect(FTFormat.money(1_234_567.89, currency: .rub) == "1,234,567.89\(nbsp)₽")
     }
 
     // MARK: compactMoney
 
     @Test func compactBelowTenThousandIsFullMoney() {
         #expect(FTFormat.compactMoney(9_999, currency: .uzs) == FTFormat.money(9_999, currency: .uzs))
-        #expect(FTFormat.compactMoney(9_999, currency: .uzs) == "9\(nbsp)999\(nbsp)soʻm")
+        #expect(FTFormat.compactMoney(9_999, currency: .uzs) == "9,999\(nbsp)soʻm")
         #expect(FTFormat.compactMoney(1_234.5, currency: .usd) == "$1,234.50")
         #expect(FTFormat.compactMoney(0, currency: .usd) == "$0")
     }

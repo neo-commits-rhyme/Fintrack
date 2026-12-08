@@ -285,7 +285,7 @@ struct StoreBalanceTests {
         let store = makeTempStore()
         store.addAccount(Account(name: "Humo", currency: .uzs, openingBalance: 34_456_990))
         store.addAccount(Account(name: "Visa", currency: .usd, openingBalance: 560))
-        #expect(store.balanceSplitText == "34\u{00A0}456\u{00A0}990\u{00A0}soʻm  |  $560")
+        #expect(store.balanceSplitText == "34,456,990\u{00A0}soʻm  |  $560")
     }
 
     @Test func eraseAllClearsEverything() {
