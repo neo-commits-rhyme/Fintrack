@@ -26,7 +26,6 @@ export function DashboardScreen() {
   const net = income - expense
   // A brand-new user gets one clear first step instead of a stack of empty sections.
   const isNew = data.accounts.length === 0 && data.transactions.length === 0
-  const savingsRate = income > 0 ? Math.round(((income - expense) / income) * 100) : null
 
   return (
     <Page title={t('Dashboard')} actions={
@@ -69,10 +68,9 @@ export function DashboardScreen() {
         </Card>
       ) : (
       <>
-      <div className="grid grid-3">
+      <div className="grid grid-2">
         <StatTile title={t('Income · {month}', { month: monthName(now) })} value={money(income, dc)} icon="arrow-up-right" tone="income" />
         <StatTile title={t('Spending · {month}', { month: monthName(now) })} value={money(expense, dc)} icon="arrow-down-right" tone="expense" />
-        <StatTile title={t('Savings rate')} value={savingsRate === null ? '—' : savingsRate < 0 ? `−${Math.abs(savingsRate)}%` : `${savingsRate}%`} icon="percent" tone="accent" />
       </div>
 
       <SectionHeader title={t('Spending, last 30 days')} />

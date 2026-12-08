@@ -122,7 +122,6 @@ const uz: Dictionary = {
   'Add the cash, cards and savings you have, then tap + whenever you spend or get paid.': 'Naqd pul, kartalar va jamgʻarmalaringizni qoʻshing, keyin har safar pul sarflaganingizda yoki olganingizda + tugmasini bosing.',
   'Income · {month}': 'Daromad · {month}',
   'Spending · {month}': 'Xarajat · {month}',
-  'Savings rate': 'Jamgʻarish ulushi',
   'Spending, last 30 days': 'Xarajatlar, soʻnggi 30 kun',
   'No spending recorded': 'Xarajatlar yozilmagan',
   'Add expenses to see your spending here.': 'Xarajatlaringizni bu yerda koʻrish uchun ularni qoʻshing.',

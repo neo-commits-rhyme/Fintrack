@@ -122,7 +122,6 @@ const ru: Dictionary = {
   'Add the cash, cards and savings you have, then tap + whenever you spend or get paid.': 'Добавьте наличные, карты и сбережения, а затем нажимайте +, когда тратите или получаете деньги.',
   'Income · {month}': 'Доходы · {month}',
   'Spending · {month}': 'Расходы · {month}',
-  'Savings rate': 'Доля сбережений',
   'Spending, last 30 days': 'Расходы за 30 дней',
   'No spending recorded': 'Расходов пока нет',
   'Add expenses to see your spending here.': 'Добавьте расходы, чтобы видеть их здесь.',
