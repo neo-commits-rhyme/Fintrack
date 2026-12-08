@@ -355,6 +355,7 @@ const uz: Dictionary = {
   'Gray': 'Kulrang',
   'No account': 'Hisobsiz',
   '{n} other account|{n} other accounts': 'yana {n} ta hisob',
+  'Swap': 'Almashtirish',
 }
 
 export default uz

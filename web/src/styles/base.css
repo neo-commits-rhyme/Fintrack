@@ -576,3 +576,7 @@ html.tg .main { padding-block-start: var(--tg-top); }
 }
 .cat-chip-label { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cat-chip-more { padding-inline: 4px; }
+
+/* Transfer: a quiet swap button between From and To, pulled close so it reads as joining the two. */
+.swap-row { display: flex; justify-content: center; margin-block: -8px -6px; }
+.swap-row .btn { color: var(--text-2); font-size: var(--text-small); }

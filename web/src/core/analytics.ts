@@ -193,8 +193,10 @@ export function frequentCategories(transactions: Transaction[], kind: 'income' |
 /**
  * Account ids by how often transactions use them (as the account, or either end of a transfer, debt payment or
  * loan), most used first; ties go to the most recently used, then to the order given. Unused accounts follow.
+ * `roles` narrows what counts: e.g. only `fromAccountID` to rank where transfers usually start.
  */
-export function frequentAccounts(transactions: Transaction[], accountIDs: string[]): string[] {
+export type AccountRole = 'accountID' | 'fromAccountID' | 'toAccountID'
+export function frequentAccounts(transactions: Transaction[], accountIDs: string[], roles: AccountRole[] = ['accountID', 'fromAccountID', 'toAccountID']): string[] {
   const stats = new Map<string, { count: number; last: number }>()
   const bump = (id: string | undefined, time: number) => {
     if (!id || !accountIDs.includes(id)) return
@@ -203,9 +205,7 @@ export function frequentAccounts(transactions: Transaction[], accountIDs: string
   }
   for (const tx of transactions) {
     const time = parseISO(tx.date).getTime()
-    bump(tx.accountID, time)
-    bump(tx.fromAccountID, time)
-    bump(tx.toAccountID, time)
+    for (const role of roles) bump(tx[role], time)
   }
   return [...accountIDs].sort((a, b) => {
     const sa = stats.get(a), sb = stats.get(b)

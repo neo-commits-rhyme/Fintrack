@@ -616,3 +616,16 @@ describe('frequentAccounts', () => {
     expect(frequentAccounts(list, [a.id])).toEqual([a.id])
   })
 })
+
+describe('frequentAccounts roles', () => {
+  it('ranks only the roles asked for', () => {
+    const [a, b, c] = [acct('a'), acct('b'), acct('c')]
+    const list = [
+      tx('transfer', 1, 'UZS', { from: a.id, to: b.id, date: daysAgo(3) }),
+      tx('transfer', 1, 'UZS', { from: a.id, to: c.id, date: daysAgo(2) }),
+      tx('transfer', 1, 'UZS', { from: c.id, to: b.id, date: daysAgo(1) }),
+    ]
+    expect(frequentAccounts(list, [a.id, b.id, c.id], ['fromAccountID'])).toEqual([a.id, c.id, b.id])
+    expect(frequentAccounts(list, [a.id, b.id, c.id], ['toAccountID'])).toEqual([b.id, c.id, a.id])
+  })
+})

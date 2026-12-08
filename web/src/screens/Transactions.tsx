@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useCallback, useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useStore } from '../state/store'
 import {
   balanceOf, CATEGORIES, compactMoney, categoryMeta, convert, dayLabel, expenseCategories, frequentAccounts, frequentCategories, inDisplay, incomeCategories,
@@ -366,7 +366,21 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
   }
   const pickFrom = (id: string) => {
     setFromAccountID(id)
+    // The destination list hides the source, so a destination equal to the new source is cleared.
+    if (id && id !== NEW && id === toAccountID) setToAccountID('')
     if (!editing) { const a = accounts.find((x) => x.id === id); if (a) setCurrency(a.currency) }
+  }
+  // Where transfers usually start and where they usually land, ranked separately.
+  // Only plain transfers count: loans and debt payments also have two ends, but they aren't moves between your own accounts.
+  const transfers = useMemo(() => data.transactions.filter((x) => x.kind === 'transfer' && x.category === 'transfer'), [data.transactions])
+  // Accounts never used as an end fill in regular-first, so a debt doesn't take a top spot just by sorting first.
+  const endOrder = useMemo(() => [...accounts.filter((a) => a.kind === 'regular'), ...accounts.filter((a) => a.kind !== 'regular')].map((a) => a.id), [accounts])
+  const rankedFrom = useMemo(() => frequentAccounts(transfers, endOrder, ['fromAccountID']), [transfers, endOrder])
+  const rankedTo = useMemo(() => frequentAccounts(transfers, endOrder, ['toAccountID']), [transfers, endOrder])
+  const swapEnds = () => {
+    const [from, to, fromName, toName] = [fromAccountID, toAccountID, newFromName, newToName]
+    setFromAccountID(to); setToAccountID(from); setNewFromName(toName); setNewToName(fromName)
+    if (!editing) { const a = accounts.find((x) => x.id === to); if (a) setCurrency(a.currency) }
   }
   const [kind, setKind] = useState<TransactionKind>(init.kind)
   const [category, setCategory] = useState<Category>(init.category)
@@ -405,7 +419,11 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
 
   const changeKind = (next: TransactionKind) => {
     setKind(next)
-    if (next === 'transfer') setCategory('transfer')
+    if (next === 'transfer') {
+      setCategory('transfer')
+      // A new transfer starts from the account money usually leaves.
+      if (!editing && !fromAccountID && rankedFrom[0]) pickFrom(rankedFrom[0])
+    }
     else if (next !== kind) {
       const list = next === 'income' ? incomeCategories : expenseCategories
       if (!list.includes(category)) setCategory(frequentCategories(data.transactions, next, list, 1)[0] ?? list[0])
@@ -547,8 +565,14 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
 
       {kind === 'transfer' ? (
         <>
-          <EndpointPicker label={t('From account')} nameLabel={t('From account name')} value={fromAccountID} onChange={pickFrom} newName={newFromName} onNewName={setNewFromName} accounts={accounts} />
-          <EndpointPicker label={t('To account')} nameLabel={t('To account name')} value={toAccountID} onChange={setToAccountID} newName={newToName} onNewName={setNewToName} accounts={accounts}
+          <EndpointPicker label={t('From account')} nameLabel={t('From account name')} value={fromAccountID} onChange={pickFrom}
+            newName={newFromName} onNewName={setNewFromName} accounts={accounts} ranked={rankedFrom} />
+          <div className="swap-row">
+            <Button variant="ghost" icon="arrow-up-down" onClick={swapEnds} disabled={!fromAccountID && !toAccountID}>{t('Swap')}</Button>
+          </div>
+          <EndpointPicker label={t('To account')} nameLabel={t('To account name')} value={toAccountID} onChange={setToAccountID}
+            newName={newToName} onNewName={setNewToName} accounts={accounts} ranked={rankedTo}
+            exclude={fromAccountID && fromAccountID !== NEW ? fromAccountID : undefined}
             error={sameEndpoints ? t('Choose two different accounts.') : undefined} />
           {crossCurrency && (
             <Field label={t('Amount received')} error={receivedErr}
@@ -651,22 +675,31 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
   )
 }
 
-/** Transfer endpoint picker: existing accounts + "New account…", which reveals a name field. */
-function EndpointPicker({ label, nameLabel, value, onChange, newName, onNewName, accounts, error }: {
-  label: string; nameLabel: string; value: string; onChange: (v: string) => void; newName: string; onNewName: (v: string) => void; accounts: Account[]; error?: string
+/**
+ * Transfer endpoint: the account buttons (most used first, More for the rest), plus "New account…",
+ * which reveals a name field. `exclude` hides the other end's account so both can't be the same.
+ */
+function EndpointPicker({ label, nameLabel, value, onChange, newName, onNewName, accounts, ranked, exclude, error }: {
+  label: string; nameLabel: string; value: string; onChange: (v: string) => void; newName: string; onNewName: (v: string) => void
+  accounts: Account[]; ranked: string[]; exclude?: string; error?: string
 }) {
+  const { data } = useStore()
   const isNew = value === NEW
+  const choices: AccountChoice[] = [
+    ...accounts.filter((a) => a.id !== exclude).map((a) => ({
+      key: a.id, title: a.name, detail: compactMoney(balanceOf(data, a), a.currency), icon: iconName(a.icon), tint: accountTint(a),
+    })),
+    { key: NEW, title: t('New account…'), icon: 'plus', tint: 'var(--tint-gray)' },
+  ]
+  const errId = useId()
   return (
     <>
-      <Field label={label} error={isNew ? undefined : error}>
-        {(id, describedBy) => (
-          <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={describedBy}>
-            <option value="">{t('Choose…')}</option>
-            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            <option value={NEW}>{t('New account…')}</option>
-          </Select>
-        )}
-      </Field>
+      <div className="field">
+        <span className="field-label" aria-hidden="true">{label}</span>
+        <AccountPicker label={label} choices={choices} ranked={ranked} value={value} onChange={onChange}
+          describedBy={!isNew && error ? errId : undefined} invalid={!isNew && !!error} />
+        {!isNew && error && <span id={errId} className="field-error" role="alert"><Icon name="alert-circle" size={14} />{error}</span>}
+      </div>
       {isNew && (
         <Field label={nameLabel} error={error}>
           {(id, describedBy) => (
