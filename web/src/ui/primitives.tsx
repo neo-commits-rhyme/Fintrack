@@ -371,7 +371,7 @@ export function CategoryChips({ top, all, value, onChange, label, tone }: {
           onClick={() => { onChange(c); setExpanded(false) }}
           {...rovingRadio(shown, value, c, (k) => onChange(k as Category))}>
           <CategoryBadge category={c} size={28} />
-          {categoryLabel(c)}
+          <span className="cat-chip-label">{categoryLabel(c)}</span>
         </button>
       ))}
       {!expanded && hidden > 0 && (
