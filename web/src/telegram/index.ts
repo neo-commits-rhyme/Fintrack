@@ -46,7 +46,7 @@ declare global {
 const SCRIPT_URL = 'https://telegram.org/js/telegram-web-app.js'
 const SCRIPT_TIMEOUT_MS = 5000
 /** Fintrack's canvas colours, as #RRGGBB for Telegram's header, background and bottom bar. */
-const CANVAS = { dark: '#060a0c', light: '#f5f5f7' } as const
+const CANVAS = { dark: '#1c1d1f', light: '#f5f5f7' } as const
 
 let app: TgWebApp | null = null
 const backHandlers: (() => void)[] = []

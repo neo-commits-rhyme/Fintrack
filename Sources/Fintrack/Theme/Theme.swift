@@ -76,23 +76,17 @@ enum FT {
 
 // MARK: - Ambient background
 
-/// Slowly drifting mesh gradient — the content-layer backdrop the glass controls
-/// float above. Rich enough for glass to refract, calm enough to read over.
+/// The window backdrop the glass controls float above: charcoal in dark mode,
+/// soft mint paper in light mode (both match the web app).
 struct FTBackground: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Group {
             if scheme == .dark {
-                TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { context in
-                    let t = context.date.timeIntervalSinceReferenceDate
-                    MeshGradient(
-                        width: 3,
-                        height: 3,
-                        points: Self.points(at: t),
-                        colors: Self.darkColors
-                    )
-                }
+                // Dark mode is a soft charcoal (#1C1D1F, oklch 0.23), like the web app;
+                // the brand green lives in the accent only.
+                Color(red: 0.110, green: 0.114, blue: 0.122)
             } else {
                 // Light mode is soft mint paper: a still canvas with two faint
                 // green washes, white hairline cards on top. No drift here,
@@ -102,24 +96,6 @@ struct FTBackground: View {
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
-    }
-
-    /// 3×3 mesh; edge points pinned, interior points drift on slow sine paths.
-    private static func points(at t: TimeInterval) -> [SIMD2<Float>] {
-        let s = t / 14.0
-        func drift(_ x: Double, _ y: Double, _ ax: Double, _ ay: Double, _ phase: Double) -> SIMD2<Float> {
-            SIMD2<Float>(
-                Float(x + ax * sin(s + phase)),
-                Float(y + ay * cos(s * 0.8 + phase))
-            )
-        }
-        return [
-            .init(0, 0), .init(0.5, 0), .init(1, 0),
-            drift(0, 0.55, 0, 0.08, 1.3),
-            drift(0.55, 0.5, 0.16, 0.14, 0),
-            drift(1, 0.45, 0, 0.09, 2.1),
-            .init(0, 1), .init(0.5, 1), .init(1, 1),
-        ]
     }
 
     // Light canvas, converted from the web tokens (oklch → sRGB):
@@ -154,14 +130,6 @@ struct FTBackground: View {
         .frame(width: radii.width * 2, height: radii.height * 2)
         .position(center)
     }
-
-    private static let darkColors: [Color] = [
-        // Top row near-black so it blends with the macOS-reserved menu-bar
-        // strip in full screen (which the app can't fill).
-        Color(red: 0.02, green: 0.03, blue: 0.04), Color(red: 0.02, green: 0.04, blue: 0.05), Color(red: 0.02, green: 0.03, blue: 0.05),
-        Color(red: 0.05, green: 0.20, blue: 0.14), Color(red: 0.08, green: 0.18, blue: 0.19), Color(red: 0.04, green: 0.16, blue: 0.21),
-        Color(red: 0.06, green: 0.10, blue: 0.09), Color(red: 0.05, green: 0.14, blue: 0.15), Color(red: 0.04, green: 0.13, blue: 0.15),
-    ]
 }
 
 // MARK: - Modifiers

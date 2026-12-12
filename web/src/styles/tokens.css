@@ -1,4 +1,4 @@
-/* Fintrack design tokens. OKLCH throughout; light = soft mint paper, dark = deep green glass. */
+/* Fintrack design tokens. OKLCH throughout; light = soft mint paper, dark = charcoal glass. */
 :root {
   color-scheme: light dark;
 
@@ -88,9 +88,9 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: oklch(0.16 0.012 200);
-    --bg-mesh-a: oklch(0.2 0.03 165);
-    --bg-mesh-b: oklch(0.22 0.035 205);
+    --bg: oklch(0.23 0.004 275);           /* dark: soft charcoal #1c1d1f (green stays in the accent only) */
+    --bg-mesh-a: oklch(0.23 0.004 275);
+    --bg-mesh-b: oklch(0.23 0.004 275);
     --surface: oklch(1 0 0 / 0.06);
     --surface-2: oklch(1 0 0 / 0.04);
     --surface-hover: oklch(1 0 0 / 0.09);
@@ -98,9 +98,9 @@
     --hairline-strong: oklch(1 0 0 / 0.18);
     --shadow-card: 0 1px 0 oklch(1 0 0 / 0.06) inset;
     --shadow-pop: 0 2px 6px oklch(0 0 0 / 0.3), 0 20px 50px oklch(0 0 0 / 0.5);
-    --text: oklch(0.96 0.005 170);
-    --text-2: oklch(0.84 0.01 170);
-    --text-3: oklch(0.8 0.01 170);
+    --text: oklch(0.96 0 0);
+    --text-2: oklch(0.84 0 0);
+    --text-3: oklch(0.8 0 0);
     --accent: oklch(0.82 0.16 165);      /* brand mint */
     --accent-deep: oklch(0.55 0.097 185);
     --accent-fg: oklch(0.15 0.02 165);
@@ -134,9 +134,9 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: oklch(0.16 0.012 200);
-  --bg-mesh-a: oklch(0.2 0.03 165);
-  --bg-mesh-b: oklch(0.22 0.035 205);
+  --bg: oklch(0.23 0.004 275);           /* dark: soft charcoal #1c1d1f (green stays in the accent only) */
+  --bg-mesh-a: oklch(0.23 0.004 275);
+  --bg-mesh-b: oklch(0.23 0.004 275);
   --surface: oklch(1 0 0 / 0.06);
   --surface-2: oklch(1 0 0 / 0.04);
   --surface-hover: oklch(1 0 0 / 0.09);
@@ -144,9 +144,9 @@
   --hairline-strong: oklch(1 0 0 / 0.18);
   --shadow-card: 0 1px 0 oklch(1 0 0 / 0.06) inset;
   --shadow-pop: 0 2px 6px oklch(0 0 0 / 0.3), 0 20px 50px oklch(0 0 0 / 0.5);
-  --text: oklch(0.96 0.005 170);
-  --text-2: oklch(0.84 0.01 170);
-  --text-3: oklch(0.8 0.01 170);
+  --text: oklch(0.96 0 0);
+  --text-2: oklch(0.84 0 0);
+  --text-3: oklch(0.8 0 0);
   --accent: oklch(0.82 0.16 165);
   --accent-deep: oklch(0.55 0.097 185);
   --accent-fg: oklch(0.15 0.02 165);

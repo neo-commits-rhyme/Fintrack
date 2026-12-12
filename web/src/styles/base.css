@@ -342,7 +342,7 @@ a { color: var(--accent); text-underline-position: from-font; text-decoration-th
   background: var(--surface); border: 1px solid var(--hairline); border-radius: 12px; box-shadow: var(--shadow-pop);
   background-color: color-mix(in oklch, var(--bg) 92%, var(--text) 0%);
 }
-:root[data-theme="dark"] .menu, :root:not([data-theme="light"]) .menu { background-color: oklch(0.22 0.015 200); }
+:root[data-theme="dark"] .menu, :root:not([data-theme="light"]) .menu { background-color: oklch(0.3 0.004 275); }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .menu { background-color: white; } }
 @media (prefers-reduced-motion: no-preference) {
   .menu { transition-property: opacity, scale; transition-duration: var(--dur-fast); transition-timing-function: var(--ease-out); transform-origin: top right; }
@@ -360,7 +360,7 @@ dialog.sheet {
   max-height: min(88dvh, 820px); color: var(--text); box-shadow: var(--shadow-pop); overscroll-behavior: contain;
   background: var(--bg);
 }
-:root[data-theme="dark"] dialog.sheet, :root:not([data-theme="light"]) dialog.sheet { background: oklch(0.2 0.015 200); }
+:root[data-theme="dark"] dialog.sheet, :root:not([data-theme="light"]) dialog.sheet { background: oklch(0.27 0.004 275); }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) dialog.sheet { background: white; } }
 dialog.sheet::backdrop { background: oklch(0 0 0 / 0.45); backdrop-filter: blur(4px); }
 .sheet-form { display: flex; flex-direction: column; max-height: inherit; }
