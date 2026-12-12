@@ -125,50 +125,49 @@ function AccountCard({ account, isFirst, isLast, onEdit, onDelete, onPay, onBorr
   return (
     <div className={account.color ? 'account-card' : undefined} style={{ minWidth: 0, ['--account-tint' as string]: tint }}
       onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('button, input, label, select, a')) onEdit() }}>
-      <Card>
-        <div className="stack-tight" style={{ gap: 12 }}>
-          <div className="row" style={{ gap: 10 }}>
-            <span className="badge" style={{ width: 34, height: 34, borderRadius: 10, ['--tint' as string]: tint }} aria-hidden="true">
-              <Icon name={iconName(account.icon)} size={16} strokeWidth={2} />
-            </span>
-            <div className="grow" style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <div className="row" style={{ gap: 6, minWidth: 0 }}>
-                <span className="row-title truncate">{account.name}</span>
-                {isDebt && (
-                  <span className="chip chip-expense" style={{ padding: '1px 6px', fontSize: '0.625rem', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', flex: 'none' }}>
-                    {t('Debt')}
-                  </span>
-                )}
-              </div>
-              <span className="micro muted">{account.currency}</span>
+      <Card className="account-tile">
+        {/* Compact: name and balance share the top block beside the badge; the toggle row sits under it. */}
+        <div className="account-tile-top">
+          <span className="badge" style={{ width: 36, height: 36, borderRadius: 11, ['--tint' as string]: tint }} aria-hidden="true">
+            <Icon name={iconName(account.icon)} size={17} strokeWidth={2} />
+          </span>
+          <div className="account-tile-main">
+            <div className="row" style={{ gap: 6, minWidth: 0 }}>
+              <span className="row-title truncate">{account.name}</span>
+              <span className="micro muted" style={{ flex: 'none' }}>{account.currency}</span>
+              {isDebt && (
+                <span className="chip chip-expense" style={{ padding: '1px 6px', fontSize: '0.625rem', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', flex: 'none' }}>
+                  {t('Debt')}
+                </span>
+              )}
             </div>
-            <Menu
-              label={t('Options for {name}', { name: account.name })}
-              items={[
-                { label: t('Edit account'), icon: 'pencil', onSelect: onEdit },
-                ...(isFirst ? [] : [{ label: t('Move up'), icon: 'arrow-up', onSelect: () => moveAccount(account.id, -1) }]),
-                ...(isLast ? [] : [{ label: t('Move down'), icon: 'arrow-down', onSelect: () => moveAccount(account.id, 1) }]),
-                ...(isDebt ? [{ label: t('Borrow more…'), icon: 'arrow-down-circle', onSelect: onBorrow }] : []),
-                { label: t('Delete account…'), icon: 'trash', danger: true, onSelect: onDelete },
-              ]}
-            />
+            <div className="account-tile-balance">
+              <span className={`num ${balance < 0 ? 'expense' : ''}`}>{money(balance, account.currency)}</span>
+              {account.currency !== data.displayCurrency && (
+                <span className="micro muted num">≈ {money(inDisplay(data, balance, account.currency), data.displayCurrency)}</span>
+              )}
+            </div>
           </div>
+          <Menu
+            size="sm"
+            label={t('Options for {name}', { name: account.name })}
+            items={[
+              { label: t('Edit account'), icon: 'pencil', onSelect: onEdit },
+              ...(isFirst ? [] : [{ label: t('Move up'), icon: 'arrow-up', onSelect: () => moveAccount(account.id, -1) }]),
+              ...(isLast ? [] : [{ label: t('Move down'), icon: 'arrow-down', onSelect: () => moveAccount(account.id, 1) }]),
+              ...(isDebt ? [{ label: t('Borrow more…'), icon: 'arrow-down-circle', onSelect: onBorrow }] : []),
+              { label: t('Delete account…'), icon: 'trash', danger: true, onSelect: onDelete },
+            ]}
+          />
+        </div>
 
-          <div className="stack-tight" style={{ gap: 2 }}>
-            <span className={`stat-number ${balance < 0 ? 'expense' : ''}`} style={{ overflowWrap: 'anywhere' }}>{money(balance, account.currency)}</span>
-            {account.currency !== data.displayCurrency && (
-              <span className="micro muted num">{money(inDisplay(data, balance, account.currency), data.displayCurrency)}</span>
-            )}
-          </div>
-
-          <div className="row row-wrap" style={{ justifyContent: 'space-between', gap: 8, minHeight: 36 }}>
-            <Switch
-              checked={account.includeInTotal}
-              onChange={(v) => updateAccount({ ...account, includeInTotal: v })}
-              label={t('Count in total')}
-            />
-            {isDebt && balance < 0 && <Button onClick={onPay}>{t('Pay…')}</Button>}
-          </div>
+        <div className="account-tile-foot">
+          <Switch
+            checked={account.includeInTotal}
+            onChange={(v) => updateAccount({ ...account, includeInTotal: v })}
+            label={t('Count in total')}
+          />
+          {isDebt && balance < 0 && <Button size="sm" onClick={onPay}>{t('Pay…')}</Button>}
         </div>
       </Card>
     </div>

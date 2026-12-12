@@ -133,7 +133,8 @@ private struct AccountCard: View {
 
         GlassCard(padding: 0) {
             content(balance: balance)
-                .padding(FT.cardPadding)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background {
                     // A coloured account carries its colour across the whole card, stronger at the top.
@@ -191,18 +192,44 @@ private struct AccountCard: View {
             .background(isColoured ? tint : tint.opacity(0.13), in: .rect(cornerRadius: 10))
     }
 
+    private func balanceText(_ balance: Double) -> some View {
+        Text(store.format(balance, in: account.currency))
+            .font(.system(size: 19, weight: .semibold))
+            .monospacedDigit()
+            .kerning(-0.2)
+            .contentTransition(.numericText())
+            .foregroundStyle(balance < 0 ? FT.expense : .primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+
+    @ViewBuilder
+    private func convertedText(_ balance: Double) -> some View {
+        if account.currency != store.displayCurrency {
+            Text("≈ " + store.formatInDisplay(balance, from: account.currency))
+                .font(.system(size: 11))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .fixedSize()
+        }
+    }
+
     private func content(balance: Double) -> some View {
-        // Fixed minimum height with the footer pushed down, so every card
-        // in a row ends on the same line whatever its contents.
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
+        // Compact, as on the web: badge + (name, balance) + menu on top, the count-in-total row underneath.
+        // Every card in a row still ends on the same line (fixed minimum height, footer pushed down).
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 12) {
                 badge
 
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(account.name)
                             .font(.system(size: 15, weight: .semibold))
                             .lineLimit(1)
+                        Text(account.currency.rawValue)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
                         if account.kind == .debt {
                             Text(L("Debt").uppercased())
                                 .font(.system(size: 9, weight: .bold))
@@ -213,12 +240,21 @@ private struct AccountCard: View {
                                 .fixedSize()
                         }
                     }
-                    Text(account.currency.rawValue)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                    // The converted amount sits beside the balance when it fits, otherwise on its own line —
+                    // never cut off.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            balanceText(balance)
+                            convertedText(balance)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            balanceText(balance)
+                            convertedText(balance)
+                        }
+                    }
                 }
 
-                Spacer()
+                Spacer(minLength: 0)
 
                 Menu {
                     menuItems
@@ -233,23 +269,6 @@ private struct AccountCard: View {
                 .buttonStyle(.plain)
                 .fixedSize()
                 .accessibilityLabel(L("Options for {name}", ["name": account.name]))
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(store.format(balance, in: account.currency))
-                    .font(.system(size: 24, weight: .semibold))
-                    .monospacedDigit()
-                    .kerning(-0.3)
-                    .contentTransition(.numericText())
-                    .foregroundStyle(balance < 0 ? FT.expense : .primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                if account.currency != store.displayCurrency {
-                    Text(store.formatInDisplay(balance, from: account.currency))
-                        .font(.system(size: 12))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
             }
 
             Spacer(minLength: 0)
@@ -279,9 +298,9 @@ private struct AccountCard: View {
                         .controlSize(.small)
                 }
             }
-            .frame(minHeight: 28)
+            .frame(minHeight: 26)
         }
-        .frame(minHeight: 150, alignment: .top)
+        .frame(minHeight: 84, alignment: .top)
     }
 }
 
