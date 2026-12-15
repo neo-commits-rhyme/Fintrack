@@ -2,11 +2,13 @@ import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useStore, type Appearance } from '../state/store'
 import type { SyncStatus } from '../state/syncRunner'
 import {
-  CURRENCIES, DataFormatError, headlineBalance, money, parseAppData, serializeAppData,
+  CURRENCIES, DataFormatError, headlineBalance, money, parseAppData, serializeAppData, writeXlsx,
   type AppData, type CurrencyCode,
 } from '../core'
 import {
   BrandMark, Button, Card, ConfirmDialog, Field, Icon, Page, Segmented, Select, iconName, toSFSymbol } from '../ui'
+import { downloadFile, shareFile, XLSX_TYPE } from '../export/deliver'
+import { buildSheets, exportFileName, sheetAsText } from '../export/workbook'
 import { LANGUAGES, t } from '../i18n'
 import { currencyName } from '../i18n/labels'
 
@@ -58,16 +60,23 @@ export function SettingsScreen() {
     }
   }
 
-  const exportJSON = () => {
-    const blob = new Blob([exportText()], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'fintrack.json'
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  const exportJSON = () => downloadFile('fintrack.json', 'application/json', exportText())
+
+  const exportExcel = async () => {
+    setImportError(null)
+    setNotice(null)
+    const sheets = buildSheets(data)
+    const name = exportFileName('xlsx')
+    const file = writeXlsx(sheets)
+    if (!inTelegram) return downloadFile(name, XLSX_TYPE, file)
+    if (await shareFile(name, XLSX_TYPE, file) !== 'unavailable') return
+    // No way to hand over a file here: copy the transactions, which paste as a table.
+    try {
+      await navigator.clipboard.writeText(sheetAsText(sheets[0]))
+      setNotice(t('This Telegram can’t save files, so your transactions were copied as a table. Paste them into Excel or Google Sheets.'))
+    } catch {
+      setImportError(t('Couldn’t copy to the clipboard.'))
+    }
   }
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -192,15 +201,9 @@ export function SettingsScreen() {
         <Card>
           <div className="stack-tight" style={{ gap: 14 }}>
             <CardTitle>{t('Data')}</CardTitle>
-            <DataRow action={<Button onClick={() => setConfirmingSample(true)}>{t('Load sample data')}</Button>}>
-              {t('Replaces your transactions, budgets, goals and accounts with a demo dataset.')}
+            <DataRow action={<Button icon="download" onClick={exportExcel}>{t('Export to Excel')}</Button>}>
+              {t('Transactions, accounts, budgets and goals as a spreadsheet. Opens in Excel, Numbers and Google Sheets.')}
             </DataRow>
-            <DataRow action={<Button variant="danger" onClick={() => setConfirmingErase(true)}>{t('Erase all data')}</Button>}>
-              {t('Removes every transaction, budget, goal and account. This cannot be undone.')}
-            </DataRow>
-
-            <hr className="divider" />
-
             {inTelegram ? (
               <DataRow action={<Button icon="copy" onClick={copyJSON}>{t('Copy JSON')}</Button>}>
                 {t('Copies everything as the text of a fintrack.json file.')}
@@ -253,6 +256,24 @@ export function SettingsScreen() {
             </div>
             <p className="caption">{t('The web version of Fintrack for macOS.')}</p>
           </div>
+        </Card>
+
+        {/* Rarely needed and hard to undo, so it sits last and closed. */}
+        <Card>
+          <details className="reset-data">
+            <summary>
+              <span className="grow">{t('Reset data')}</span>
+              <Icon name="chevron-right" size={18} strokeWidth={2} />
+            </summary>
+            <div className="stack-tight" style={{ gap: 14, marginBlockStart: 14 }}>
+              <DataRow action={<Button onClick={() => setConfirmingSample(true)}>{t('Load sample data')}</Button>}>
+                {t('Replaces your transactions, budgets, goals and accounts with a demo dataset.')}
+              </DataRow>
+              <DataRow action={<Button variant="danger" onClick={() => setConfirmingErase(true)}>{t('Erase all data')}</Button>}>
+                {t('Removes every transaction, budget, goal and account. This cannot be undone.')}
+              </DataRow>
+            </div>
+          </details>
         </Card>
       </div>
 

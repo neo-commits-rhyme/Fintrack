@@ -361,6 +361,15 @@ extension L10n {
         "Pick where the cash came from to include this": .text("Чтобы включить, выберите, откуда взялись наличные"),
         "No recipient shown — include it if it was a payment, not a move between your own cards": .text("Получатель не указан. Включите, если это был платёж, а не перевод между своими картами"),
         "The bank gave no useful category — pick one": .text("Банк не указал понятную категорию. Выберите её"),
+        "Transactions": .text("Операции"),
+        "Yes": .text("Да"),
+        "No": .text("Нет"),
+        "Amount in {currency}": .text("Сумма в {currency}"),
+        "Received in": .text("Валюта получения"),
+        "Export to Excel": .text("Экспорт в Excel"),
+        "Transactions, accounts, budgets and goals as a spreadsheet. Opens in Excel, Numbers and Google Sheets.": .text("Операции, счета, бюджеты и цели в виде таблицы. Открывается в Excel, Numbers и Google Таблицах."),
+        "This Telegram can’t save files, so your transactions were copied as a table. Paste them into Excel or Google Sheets.": .text("Этот Telegram не умеет сохранять файлы, поэтому операции скопированы как таблица. Вставьте их в Excel или Google Таблицы."),
+        "Reset data": .text("Сброс данных"),
     ]
     static let webUZ: [String: L10nEntry] = [
         "Skip to content": .text("Asosiy qismga oʻtish"),
@@ -721,5 +730,14 @@ extension L10n {
         "Pick where the cash came from to include this": .text("Qoʻshish uchun naqd pul qayerdan kelganini tanlang"),
         "No recipient shown — include it if it was a payment, not a move between your own cards": .text("Qabul qiluvchi koʻrsatilmagan. Bu oʻz kartalaringiz orasidagi oʻtkazma emas, balki toʻlov boʻlsa, qoʻshing"),
         "The bank gave no useful category — pick one": .text("Bank aniq kategoriya bermadi. Kategoriyani tanlang"),
+        "Transactions": .text("Tranzaksiyalar"),
+        "Yes": .text("Ha"),
+        "No": .text("Yoʻq"),
+        "Amount in {currency}": .text("{currency} hisobidagi summa"),
+        "Received in": .text("Olingan valyuta"),
+        "Export to Excel": .text("Excelga eksport"),
+        "Transactions, accounts, budgets and goals as a spreadsheet. Opens in Excel, Numbers and Google Sheets.": .text("Tranzaksiyalar, hisoblar, byudjetlar va maqsadlar jadval koʻrinishida. Excel, Numbers va Google Sheets’da ochiladi."),
+        "This Telegram can’t save files, so your transactions were copied as a table. Paste them into Excel or Google Sheets.": .text("Bu Telegram fayllarni saqlay olmaydi, shuning uchun tranzaksiyalar jadval sifatida nusxalandi. Ularni Excel yoki Google Sheets’ga joylang."),
+        "Reset data": .text("Maʼlumotlarni tozalash"),
     ]
 }

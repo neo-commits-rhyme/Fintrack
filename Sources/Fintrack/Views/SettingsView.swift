@@ -1,12 +1,13 @@
 import SwiftUI
 
 /// Settings: display currency, language, a read-only glance at exchange rates
-/// (edited in the Converter), data management (sample data / erase), and the about card.
+/// (edited in the Converter), export, the about card, and a closed reset section (sample data / erase).
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
 
     @State private var isConfirmingReset = false
     @State private var isConfirmingErase = false
+    @State private var isResetOpen = false
 
     var body: some View {
         FTScreen(L("Settings")) {
@@ -16,6 +17,7 @@ struct SettingsView: View {
                 exchangeRatesCard
                 dataCard
                 aboutCard
+                resetCard
             }
             .frame(maxWidth: 680, alignment: .leading)
         }
@@ -134,57 +136,28 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 cardTitle(L("Data"))
 
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Button(L("Load sample data")) {
-                        isConfirmingReset = true
-                    }
-                    .buttonStyle(.glass)
-                    .confirmationDialog(
-                        L("Load sample data?"),
-                        isPresented: $isConfirmingReset,
-                        titleVisibility: .visible
-                    ) {
-                        Button(L("Load sample data")) {
-                            store.resetToSampleData()
-                        }
-                        Button(L("Cancel"), role: .cancel) {}
-                    } message: {
-                        Text(L("Your transactions, budgets, goals and accounts will be replaced with a demo dataset. Your display currency and exchange rates are kept."))
-                    }
+                exportRow(
+                    L("Export to Excel"),
+                    detail: L("Transactions, accounts, budgets and goals as a spreadsheet. Opens in Excel, Numbers and Google Sheets.")
+                ) { DataExport.exportExcel(store) }
 
-                    Text(L("Replaces your transactions, budgets, goals and accounts with a demo dataset."))
-                        .font(FT.captionFont)
-                        .foregroundStyle(.secondary)
-
-                    Spacer(minLength: 0)
-                }
-
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Button(L("Erase all data"), role: .destructive) {
-                        isConfirmingErase = true
-                    }
-                    .buttonStyle(.glass)
-                    .tint(FT.expense)
-                    .confirmationDialog(
-                        L("Erase all data?"),
-                        isPresented: $isConfirmingErase,
-                        titleVisibility: .visible
-                    ) {
-                        Button(L("Erase everything"), role: .destructive) {
-                            store.eraseAll()
-                        }
-                        Button(L("Cancel"), role: .cancel) {}
-                    } message: {
-                        Text(L("Every transaction, budget, goal and account will be permanently deleted. This cannot be undone."))
-                    }
-
-                    Text(L("Removes every transaction, budget, goal and account. This cannot be undone."))
-                        .font(FT.captionFont)
-                        .foregroundStyle(.secondary)
-
-                    Spacer(minLength: 0)
-                }
+                exportRow(
+                    L("Export JSON"),
+                    detail: L("A full backup. The web app can import it.")
+                ) { DataExport.exportJSON(store) }
             }
+        }
+    }
+
+    private func exportRow(_ title: String, detail: String, action: @escaping () -> Void) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Button(title, action: action)
+                .buttonStyle(.glass)
+                .fixedSize()
+            Text(detail)
+                .font(FT.captionFont)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
         }
     }
 
@@ -227,6 +200,85 @@ struct SettingsView: View {
             L("{n} account|{n} accounts", ["n": store.accounts.count]),
         ]
         .joined(separator: " · ")
+    }
+
+    // MARK: Reset
+
+    /// Sample data and erase: rarely needed and hard to undo, so they sit last and closed.
+    private var resetCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 14) {
+                Button {
+                    withAnimation(.snappy) { isResetOpen.toggle() }
+                } label: {
+                    HStack {
+                        Text(L("Reset data"))
+                            .font(.system(size: 15, weight: .medium))
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .rotationEffect(.degrees(isResetOpen ? 90 : 0))
+                    }
+                    .foregroundStyle(.secondary)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(isResetOpen ? L("Expanded") : L("Collapsed"))
+
+                if isResetOpen {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Button(L("Load sample data")) {
+                            isConfirmingReset = true
+                        }
+                        .buttonStyle(.glass)
+                        .confirmationDialog(
+                            L("Load sample data?"),
+                            isPresented: $isConfirmingReset,
+                            titleVisibility: .visible
+                        ) {
+                            Button(L("Load sample data")) {
+                                store.resetToSampleData()
+                            }
+                            Button(L("Cancel"), role: .cancel) {}
+                        } message: {
+                            Text(L("Your transactions, budgets, goals and accounts will be replaced with a demo dataset. Your display currency and exchange rates are kept."))
+                        }
+
+                        Text(L("Replaces your transactions, budgets, goals and accounts with a demo dataset."))
+                            .font(FT.captionFont)
+                            .foregroundStyle(.secondary)
+
+                        Spacer(minLength: 0)
+                    }
+
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Button(L("Erase all data"), role: .destructive) {
+                            isConfirmingErase = true
+                        }
+                        .buttonStyle(.glass)
+                        .tint(FT.expense)
+                        .confirmationDialog(
+                            L("Erase all data?"),
+                            isPresented: $isConfirmingErase,
+                            titleVisibility: .visible
+                        ) {
+                            Button(L("Erase everything"), role: .destructive) {
+                                store.eraseAll()
+                            }
+                            Button(L("Cancel"), role: .cancel) {}
+                        } message: {
+                            Text(L("Every transaction, budget, goal and account will be permanently deleted. This cannot be undone."))
+                        }
+
+                        Text(L("Removes every transaction, budget, goal and account. This cannot be undone."))
+                            .font(FT.captionFont)
+                            .foregroundStyle(.secondary)
+
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        }
     }
 
     // MARK: Shared bits

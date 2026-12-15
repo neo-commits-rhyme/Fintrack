@@ -3,6 +3,10 @@
 
 extension L10n {
     static let extraScreensRU: [String: L10nEntry] = [
+        "Expanded": .text("Развёрнуто"),
+        "Collapsed": .text("Свёрнуто"),
+        "A full backup. The web app can import it.": .text("Полная резервная копия. Её можно импортировать в веб-версию."),
+        "Couldn’t save the file": .text("Не удалось сохранить файл"),
         // Menus
         "Settings…": .text("Настройки…"),
         "Go": .text("Переход"),
@@ -30,6 +34,10 @@ extension L10n {
     ]
 
     static let extraScreensUZ: [String: L10nEntry] = [
+        "Expanded": .text("Ochiq"),
+        "Collapsed": .text("Yopiq"),
+        "A full backup. The web app can import it.": .text("Toʻliq zaxira nusxa. Uni veb-versiyaga import qilish mumkin."),
+        "Couldn’t save the file": .text("Faylni saqlab boʻlmadi"),
         // Menus
         "Settings…": .text("Sozlamalar…"),
         "Go": .text("Oʻtish"),

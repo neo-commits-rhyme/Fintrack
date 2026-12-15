@@ -589,3 +589,11 @@ html.tg .main { padding-block-start: var(--tg-top); }
 .account-tile-balance > :first-child { font-size: 1.1875rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
 .account-tile-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
 .account-tile-foot .switch { min-height: 32px; font-size: var(--text-micro); }
+
+/* Settings: sample data and erase, folded away at the bottom of the page. */
+.reset-data summary { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; list-style: none; color: var(--text-2); font-size: var(--text-ui); font-weight: 500; border-radius: 8px; }
+.reset-data summary::-webkit-details-marker { display: none; }
+.reset-data summary svg { flex: none; transition: rotate var(--dur-fast) var(--ease-out); }
+.reset-data[open] summary svg { rotate: 90deg; }
+.reset-data summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+@media (pointer: coarse) { .reset-data summary { min-height: 40px; margin-block: -6px; } }

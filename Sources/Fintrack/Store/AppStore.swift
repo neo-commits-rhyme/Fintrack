@@ -352,6 +352,16 @@ final class AppStore {
             saveError = loadError ?? "Saving is paused because the data file couldn't be read."
             return
         }
+        do {
+            try encodedData().write(to: dataURL, options: .atomic)
+            saveError = nil
+        } catch {
+            saveError = error.localizedDescription
+        }
+    }
+
+    /// Everything in the fintrack.json format: what `save()` writes and what "Export JSON" hands out.
+    func encodedData() throws -> Data {
         let data = AppData(
             transactions: transactions,
             budgets: budgets,
@@ -363,13 +373,7 @@ final class AppStore {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = Self.dateEncoding
-        do {
-            let encoded = try encoder.encode(data)
-            try encoded.write(to: dataURL, options: .atomic)
-            saveError = nil
-        } catch {
-            saveError = error.localizedDescription
-        }
+        return try encoder.encode(data)
     }
 
     // MARK: Transactions

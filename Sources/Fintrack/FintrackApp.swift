@@ -194,6 +194,8 @@ struct FintrackApp: App {
                     store.importStatementRequested = true
                 }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+                Button(L("Export to Excel") + "…") { DataExport.exportExcel(store) }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
             }
             CommandMenu(L("Go")) {
                 let _ = language.lang

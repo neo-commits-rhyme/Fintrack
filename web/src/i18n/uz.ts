@@ -360,6 +360,15 @@ const uz: Dictionary = {
   'Pick where the cash came from to include this': 'Qoʻshish uchun naqd pul qayerdan kelganini tanlang',
   'No recipient shown — include it if it was a payment, not a move between your own cards': 'Qabul qiluvchi koʻrsatilmagan. Bu oʻz kartalaringiz orasidagi oʻtkazma emas, balki toʻlov boʻlsa, qoʻshing',
   'The bank gave no useful category — pick one': 'Bank aniq kategoriya bermadi. Kategoriyani tanlang',
+  'Transactions': 'Tranzaksiyalar',
+  'Yes': 'Ha',
+  'No': 'Yoʻq',
+  'Amount in {currency}': '{currency} hisobidagi summa',
+  'Received in': 'Olingan valyuta',
+  'Export to Excel': 'Excelga eksport',
+  'Transactions, accounts, budgets and goals as a spreadsheet. Opens in Excel, Numbers and Google Sheets.': 'Tranzaksiyalar, hisoblar, byudjetlar va maqsadlar jadval koʻrinishida. Excel, Numbers va Google Sheets’da ochiladi.',
+  'This Telegram can’t save files, so your transactions were copied as a table. Paste them into Excel or Google Sheets.': 'Bu Telegram fayllarni saqlay olmaydi, shuning uchun tranzaksiyalar jadval sifatida nusxalandi. Ularni Excel yoki Google Sheets’ga joylang.',
+  'Reset data': 'Maʼlumotlarni tozalash',
 }
 
 export default uz

@@ -360,6 +360,15 @@ const ru: Dictionary = {
   'Pick where the cash came from to include this': 'Чтобы включить, выберите, откуда взялись наличные',
   'No recipient shown — include it if it was a payment, not a move between your own cards': 'Получатель не указан. Включите, если это был платёж, а не перевод между своими картами',
   'The bank gave no useful category — pick one': 'Банк не указал понятную категорию. Выберите её',
+  'Transactions': 'Операции',
+  'Yes': 'Да',
+  'No': 'Нет',
+  'Amount in {currency}': 'Сумма в {currency}',
+  'Received in': 'Валюта получения',
+  'Export to Excel': 'Экспорт в Excel',
+  'Transactions, accounts, budgets and goals as a spreadsheet. Opens in Excel, Numbers and Google Sheets.': 'Операции, счета, бюджеты и цели в виде таблицы. Открывается в Excel, Numbers и Google Таблицах.',
+  'This Telegram can’t save files, so your transactions were copied as a table. Paste them into Excel or Google Sheets.': 'Этот Telegram не умеет сохранять файлы, поэтому операции скопированы как таблица. Вставьте их в Excel или Google Таблицы.',
+  'Reset data': 'Сброс данных',
 }
 
 export default ru
