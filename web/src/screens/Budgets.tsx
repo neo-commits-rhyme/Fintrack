@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useStore } from '../state/store'
 import {
   budgetStatus, categoryMeta, expenseCategories, inDisplay, money, monthName, plainNumber, spentThisMonth,
-  unbudgetedCategories, type Budget, type Category, type CurrencyCode,
+  unbudgetedCategories, unbudgetedSpending, type Budget, type Category, type CurrencyCode,
 } from '../core'
 import {
   AmountInput, Button, Card, CategoryBadge, CategorySelect, ConfirmDialog, CurrencySelect, EmptyState, Field, Menu, Page,
@@ -64,7 +64,7 @@ export function AmountField({ label, value, onChange, allowZero, placeholder, hi
 // ---------- Screen ----------
 
 /** `n` remounts the sheet on every open so its fields start fresh; `open` lets it close in place so focus returns. */
-interface EditorState { open: boolean; budget: Budget | null; n: number }
+interface EditorState { open: boolean; budget: Budget | null; n: number; category?: Category }
 
 export function BudgetsScreen() {
   const { data, now, deleteBudget } = useStore()
@@ -73,7 +73,7 @@ export function BudgetsScreen() {
 
   const unbudgeted = unbudgetedCategories(data)
   const allBudgeted = unbudgeted.length === 0
-  const openEditor = (budget: Budget | null) => setEditor((e) => ({ open: true, budget, n: e.n + 1 }))
+  const openEditor = (budget: Budget | null, category?: Category) => setEditor((e) => ({ open: true, budget, n: e.n + 1, category }))
   const addHelp = allBudgeted ? t('Every expense category already has a budget') : t('Set a monthly limit for a category')
 
   return (
@@ -96,7 +96,8 @@ export function BudgetsScreen() {
             <Button variant="primary" icon="plus" onClick={() => openEditor(null)} style={{ marginBlockStart: 6 }}>{t('Create a budget')}</Button>
           </EmptyState>
         </Card>
-      ) : (
+      ) : null}
+      {data.budgets.length > 0 && (
         <>
           <SummaryCard />
           <div className="grid grid-auto-300">
@@ -106,12 +107,14 @@ export function BudgetsScreen() {
           </div>
         </>
       )}
+      <UnbudgetedCard onSetLimit={(category) => openEditor(null, category)} />
 
       {editor.n > 0 && (
         <BudgetEditorSheet
           key={editor.n}
           open={editor.open}
           budget={editor.budget}
+          preset={editor.category}
           onClose={() => setEditor((e) => ({ ...e, open: false }))}
         />
       )}
@@ -162,7 +165,46 @@ function SummaryCard() {
         <ProgressBar fraction={fraction} label={t('Spent of total monthly budget')} />
         {overPlan
           ? <span className="caption num semibold expense">{t('{amount} over the monthly plan', { amount: money(totalSpent - totalBudgeted, dc) })}</span>
-          : <span className="caption num">{t('{amount} left to spend this month', { amount: money(totalLeft, dc) })}</span>}
+          : <span className="caption num">{t('{amount} left in your budgets', { amount: money(totalLeft, dc) })}</span>}
+      </div>
+    </Card>
+  )
+}
+
+// ---------- Spending without a budget ----------
+
+/** What went out this month in categories with no limit, so a page of healthy budgets can't hide the real spending. */
+function UnbudgetedCard({ onSetLimit }: { onSetLimit: (category: Category) => void }) {
+  const { data, now } = useStore()
+  const dc = data.displayCurrency
+  const rows = unbudgetedSpending(data, now)
+  if (rows.length === 0) return null
+  const total = rows.reduce((sum, row) => sum + row.amount, 0)
+  const top = rows.slice(0, 4)
+
+  return (
+    <Card>
+      <div className="stack-tight" style={{ gap: 12 }}>
+        <div className="stack-tight" style={{ gap: 2 }}>
+          <span className="caption">{t('Spent outside your budgets this month')}</span>
+          <span className="stat-number" style={{ overflowWrap: 'anywhere' }}>{money(total, dc)}</span>
+        </div>
+        <div className="list">
+          {top.map((row) => (
+            <div key={row.category} className="unbudgeted-row">
+              <CategoryBadge category={row.category} size={34} />
+              <span className="grow stack-tight" style={{ gap: 0 }}>
+                <span className="row-title">{categoryLabel(row.category)}</span>
+                <span className="micro muted num">{money(row.amount, dc)}</span>
+              </span>
+              <Button size="sm" icon="plus" onClick={() => onSetLimit(row.category)}
+                aria-label={t('Set a limit for {category}', { category: categoryLabel(row.category) })}>{t('Limit')}</Button>
+            </div>
+          ))}
+        </div>
+        {rows.length > top.length && (
+          <span className="micro faint">{t('+ {n} smaller category|+ {n} smaller categories', { n: rows.length - top.length })}</span>
+        )}
       </div>
     </Card>
   )
@@ -209,7 +251,7 @@ function BudgetCard({ budget, onEdit, onDelete }: { budget: Budget; onEdit: () =
 
 // ---------- Add / edit sheet ----------
 
-function BudgetEditorSheet({ open, budget, onClose }: { open: boolean; budget: Budget | null; onClose: () => void }) {
+function BudgetEditorSheet({ open, budget, preset, onClose }: { open: boolean; budget: Budget | null; preset?: Category; onClose: () => void }) {
   const { data, now, addBudget, updateBudget } = useStore()
 
   // Frozen at open: unbudgeted categories, plus the budget's own category when editing, in canonical order.
@@ -219,7 +261,12 @@ function BudgetEditorSheet({ open, budget, onClose }: { open: boolean; budget: B
     const allowed = new Set<Category>([...free, budget.category])
     return expenseCategories.filter((c) => allowed.has(c))
   })
-  const [category, setCategory] = useState<Category>(budget?.category ?? categories[0] ?? 'other')
+  // A new budget starts on the category asked for, else on the unbudgeted one that cost the most this month.
+  const [category, setCategory] = useState<Category>(() => {
+    if (budget) return budget.category
+    const wanted = [preset, ...unbudgetedSpending(data, now).map((row) => row.category)].find((c) => c && categories.includes(c))
+    return wanted ?? categories[0] ?? 'other'
+  })
   const [limit, setLimit] = useState<number | null>(budget?.limit ?? null)
   const [currency, setCurrency] = useState<CurrencyCode>(budget?.currency ?? data.displayCurrency)
 

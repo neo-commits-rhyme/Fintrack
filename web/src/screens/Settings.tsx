@@ -233,14 +233,15 @@ export function SettingsScreen() {
               </div>
             )}
 
+            {/* A phone has no use for a Mac folder path: one line there, the full instructions in a browser. */}
             <p className="caption">
-              {withSlot(
-                inTelegram
-                  ? t('To move data between the Mac app and Telegram, use the same file: the Mac app keeps it at {path}. Import that file here, or export from here and put it in that folder while the Mac app is closed.')
-                  : t('Your data lives only in this browser. Export a copy to back it up. To move data between the Mac app and the browser, use the same file: the Mac app keeps it at {path}. Import that file here, or export from here and put it in that folder while the Mac app is closed.'),
-                'path',
-                <code style={{ overflowWrap: 'anywhere' }}>~/Library/Application Support/Fintrack/fintrack.json</code>,
-              )}
+              {inTelegram
+                ? t('Export JSON is a full backup. The Mac app and this app can both open it.')
+                : withSlot(
+                  t('Your data lives only in this browser. Export a copy to back it up. To move data between the Mac app and the browser, use the same file: the Mac app keeps it at {path}. Import that file here, or export from here and put it in that folder while the Mac app is closed.'),
+                  'path',
+                  <code style={{ overflowWrap: 'anywhere' }}>~/Library/Application Support/Fintrack/fintrack.json</code>,
+                )}
             </p>
           </div>
         </Card>

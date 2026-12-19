@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  balanceOf, balancesByCurrency, budgetStatus, dailyExpenses, findAccount, headlineBalance, inDisplay, monthExpense,
+  accountsOverview, balanceOf, balancesByCurrency, budgetStatus, dailyExpenses, findAccount, headlineBalance, inDisplay, liveGoal, monthDebtRepaid, monthExpense,
+  openingBalanceFor, spendingAmount, transactionMatches, unbudgetedSpending,
+  debtProgress, frequentEntries, involvesAccount, nextDebtPayment, outlierCap, spendingHistoryDays, transactionMonths,
   frequentAccounts, frequentCategories, monthIncome, monthSpendingByCategory, moveAccount, nextAccountOrder, sortAccounts, sortTransactions, spentThisMonth, totalAccountsBalance,
   unbudgetedCategories,
 } from './analytics'
@@ -9,7 +11,7 @@ import { addDays, startOfDay, startOfMonth, toISO } from './dates'
 import { expenseCategories, incomeCategories, type Category } from './category'
 import type { CurrencyCode } from './currency'
 import {
-  goalFraction, goalIsComplete, goalRemaining, isDebtPayment, isLoanReceived, isSpending, newID, signedAmount,
+  goalFraction, goalIsComplete, goalRemaining, isDebtPayment, isEveryday, isLent, isLoanReceived, isSpending, newID, signedAmount,
   type Account, type AppData, type Budget, type Goal, type Transaction, type TransactionKind,
 } from './models'
 
@@ -302,7 +304,8 @@ describe('monthly analytics with an explicit now (AnalyticsTests.swift)', () => 
   it('monthExpense includes debt payments but not plain transfers or loans', () => {
     const d = data([], [
       tx('expense', 100), tx('transfer', 1_000, 'UZS', { category: 'debtPayment' }),
-      tx('transfer', 10_000, 'UZS', { category: 'transfer' }), tx('transfer', 20_000, 'UZS', { category: 'loanReceived' }),
+      // The loan comes from another debt, so it does not offset the payment above.
+      tx('transfer', 10_000, 'UZS', { category: 'transfer' }), tx('transfer', 20_000, 'UZS', { category: 'loanReceived', from: 'another-debt' }),
       tx('income', 30_000),
     ])
     expect(monthExpense(d, NOW)).toBe(1_100)
@@ -373,7 +376,7 @@ describe('dailyExpenses', () => {
       tx('expense', 7, 'UZS', { date: daysAgo(2) }),
       tx('transfer', 1_000, 'UZS', { category: 'debtPayment', date: daysAgo(2) }),
       tx('transfer', 9_999, 'UZS', { date: daysAgo(2) }),
-      tx('transfer', 9_999, 'UZS', { category: 'loanReceived', date: daysAgo(2) }),
+      tx('transfer', 9_999, 'UZS', { category: 'loanReceived', from: 'another-debt', date: daysAgo(2) }),
       tx('income', 9_999, 'UZS', { date: daysAgo(1) }),
       tx('expense', 3, 'UZS', { date: daysAgo(7) }), // outside a 7-day window
     ])
@@ -627,5 +630,340 @@ describe('frequentAccounts roles', () => {
     ]
     expect(frequentAccounts(list, [a.id, b.id, c.id], ['fromAccountID'])).toEqual([a.id, c.id, b.id])
     expect(frequentAccounts(list, [a.id, b.id, c.id], ['toAccountID'])).toEqual([b.id, c.id, a.id])
+  })
+})
+
+describe('editing an account by its current balance', () => {
+  it('finds the opening balance that makes the account show the typed figure', () => {
+    const fund = acct('Fund', 'UZS', 10_000_000)
+    const d = data([fund], [
+      tx('expense', 3_350_000, 'UZS', { account: fund.id }),
+      tx('transfer', 1_400_000, 'UZS', { from: fund.id, to: 'elsewhere' }),
+      tx('income', 250_000, 'UZS', { account: fund.id }),
+    ])
+    expect(balanceOf(d, fund)).toBe(5_500_000)
+    // Typing what the card already shows changes nothing.
+    expect(openingBalanceFor(d, fund, 5_500_000)).toBe(10_000_000)
+    // The bank says 5,450,000: the account must show exactly that afterwards.
+    const corrected = { ...fund, openingBalance: openingBalanceFor(d, fund, 5_450_000) }
+    expect(balanceOf({ ...d, accounts: [corrected] }, corrected)).toBe(5_450_000)
+  })
+
+  it('prices the activity in the currency being saved', () => {
+    const visa = acct('Visa', 'USD', 100)
+    const d = data([visa], [tx('expense', 10, 'USD', { account: visa.id })])
+    const inSom = { ...visa, currency: 'UZS' as const, openingBalance: openingBalanceFor(d, visa, 1_000_000, 'UZS') }
+    approx(balanceOf({ ...d, accounts: [inSom] }, inSom), 1_000_000)
+  })
+})
+
+describe('accountsOverview', () => {
+  it('adds up every account, counted or not, and keeps debts apart', () => {
+    const card = acct('Card', 'UZS', 1_000_000)
+    const gap = acct('Gap', 'UZS', 24_000_000, { includeInTotal: false })
+    const usd = acct('Visa', 'USD', 10, { includeInTotal: false })
+    const loan = acct('Loan', 'UZS', -14_700_000, { kind: 'debt', includeInTotal: false })
+    const o = accountsOverview(data([card, gap, usd, loan]))
+    expect(o.assets).toBe(1_000_000 + 24_000_000 + 10 * 12_110)
+    expect(o.debts).toBe(14_700_000)
+    expect(o.net).toBe(o.assets - 14_700_000)
+    expect([o.counted, o.total]).toEqual([1, 4])
+    expect(totalAccountsBalance(data([card, gap, usd, loan]))).toBe(1_000_000)
+  })
+})
+
+describe('liveGoal', () => {
+  const goal: Goal = { id: newID(), name: 'Fund', icon: 'shield', target: 10_000_000, saved: 10_000_000, currency: 'UZS' }
+
+  it('follows the linked account, so spending from it undoes "reached"', () => {
+    const fund = acct('Fund', 'UZS', 10_000_000)
+    const d = data([fund], [tx('expense', 7_300_000, 'UZS', { account: fund.id })])
+    const live = liveGoal(d, { ...goal, accountID: fund.id })
+    expect(live.saved).toBe(2_700_000)
+    expect(goalIsComplete(live)).toBe(false)
+  })
+
+  it('converts into the goal currency and never goes below zero', () => {
+    const visa = acct('Visa', 'USD', 100)
+    expect(liveGoal(data([visa]), { ...goal, accountID: visa.id }).saved).toBe(100 * 12_110)
+    const overdrawn = acct('Card', 'UZS', -5)
+    expect(liveGoal(data([overdrawn]), { ...goal, accountID: overdrawn.id }).saved).toBe(0)
+  })
+
+  it('keeps the entered figure without a link, or when the account is gone', () => {
+    expect(liveGoal(data(), goal)).toBe(goal)
+    expect(liveGoal(data(), { ...goal, accountID: 'deleted' }).saved).toBe(10_000_000)
+  })
+})
+
+describe('debt payments as spending', () => {
+  const card = acct('Card', 'UZS', 5_000_000)
+  const loan = acct('Loan', 'UZS', 0, { kind: 'debt' })
+  const borrow = (amount: number, date: Date, from: string | undefined = loan.id) => tx('transfer', amount, 'UZS', { category: 'loanReceived', from, to: card.id, date })
+  const pay = (amount: number, date: Date, to: string | undefined = loan.id) => tx('transfer', amount, 'UZS', { category: 'debtPayment', from: card.id, to, date })
+
+  it('does not count paying back money borrowed in the app: what it bought is already an expense', () => {
+    const pc = tx('expense', 12_000_000, 'UZS', { category: 'gaming', account: card.id, date: daysAgo(9) })
+    const first = pay(1_000_000, daysAgo(3))
+    const d = data([card, loan], [borrow(14_700_000, daysAgo(10)), pc, first])
+    expect(spendingAmount(d, first)).toBe(0)
+    expect(monthExpense(d, NOW)).toBe(12_000_000)
+    expect(monthDebtRepaid(d, NOW)).toBe(1_000_000)
+    expect(monthSpendingByCategory(d, NOW).map((r) => r.category)).toEqual(['gaming'])
+    expect(spentThisMonth(d, 'debtPayment', 'UZS', NOW)).toBe(0)
+  })
+
+  it('counts what is paid beyond the amount borrowed (interest)', () => {
+    const a = pay(600_000, daysAgo(5)), b = pay(600_000, daysAgo(2))
+    const d = data([card, loan], [borrow(1_000_000, daysAgo(8)), a, b])
+    expect(spendingAmount(d, a)).toBe(0)
+    approx(spendingAmount(d, b), 200_000)
+    approx(monthExpense(d, NOW), 200_000)
+    approx(monthDebtRepaid(d, NOW), 1_000_000)
+  })
+
+  it('counts payments on a debt that existed before the app in full', () => {
+    const old = acct('Old loan', 'UZS', -3_000_000, { kind: 'debt' })
+    const p = pay(500_000, daysAgo(1), old.id)
+    const d = data([card, old], [p])
+    expect(spendingAmount(d, p)).toBe(500_000)
+    expect(monthDebtRepaid(d, NOW)).toBe(0)
+  })
+
+  it('keeps debts apart and only looks at loans taken before the payment', () => {
+    const other = acct('Other', 'UZS', 0, { kind: 'debt' })
+    const early = pay(400_000, daysAgo(6))
+    const wrongDebt = pay(400_000, daysAgo(2), other.id)
+    const d = data([card, loan, other], [early, borrow(1_000_000, daysAgo(4)), wrongDebt])
+    expect(spendingAmount(d, early)).toBe(400_000)
+    expect(spendingAmount(d, wrongDebt)).toBe(400_000)
+  })
+
+  it('matches a loan and a payment that have no debt account with each other', () => {
+    const p = tx('transfer', 1_000_000, 'UZS', { category: 'debtPayment', from: card.id, date: daysAgo(1) })
+    const d = data([card], [tx('transfer', 1_000_000, 'UZS', { category: 'loanReceived', to: card.id, date: daysAgo(3) }), p])
+    expect(spendingAmount(d, p)).toBe(0)
+  })
+
+  it('leaves expenses, income and plain transfers alone', () => {
+    const d = data()
+    expect(spendingAmount(d, tx('expense', 5))).toBe(5)
+    expect(spendingAmount(d, tx('income', 5))).toBe(0)
+    expect(spendingAmount(d, tx('transfer', 5))).toBe(0)
+  })
+})
+
+describe('transactionMatches', () => {
+  const t = { ...tx('expense', 67_000, 'UZS', { category: 'transport', title: 'Transport' }), note: 'airport run' }
+
+  it('finds text in the title, note and the labels given', () => {
+    expect(transactionMatches(t, '  ')).toBe(true)
+    expect(transactionMatches(t, 'AIRPORT')).toBe(true)
+    expect(transactionMatches(t, 'uzum')).toBe(false)
+    expect(transactionMatches(t, 'uzum', ['Транспорт', 'Uzum card'])).toBe(true)
+    expect(transactionMatches(t, 'трансп', ['Транспорт'])).toBe(true)
+  })
+
+  it('finds amounts however they are typed', () => {
+    for (const q of ['67000', '67,000', '67 000', '67']) expect(transactionMatches(t, q), q).toBe(true)
+    expect(transactionMatches(t, '7000')).toBe(false)
+    expect(transactionMatches(t, '67001')).toBe(false)
+    const cents = tx('expense', 1575.11)
+    expect(transactionMatches(cents, '1575.1')).toBe(true)
+    expect(transactionMatches(cents, '1,575')).toBe(true)
+    const fx = { ...tx('transfer', 100, 'USD'), toAmount: 1_232_000, toCurrency: 'UZS' as const }
+    expect(transactionMatches(fx, '1232')).toBe(true)
+  })
+})
+
+describe('unbudgetedSpending', () => {
+  it('lists this month\'s spending in categories without a budget, highest first', () => {
+    const d = data([], [
+      tx('expense', 500, 'UZS', { category: 'gaming' }), tx('expense', 900, 'UZS', { category: 'eatingOut' }),
+      tx('expense', 300, 'UZS', { category: 'housing' }), tx('expense', 50, 'UZS', { category: 'gaming', date: lastSecondOfLastMonth }),
+    ], { budgets: [{ id: newID(), category: 'housing', limit: 1_000, currency: 'UZS' }] })
+    expect(unbudgetedSpending(d, NOW)).toEqual([{ category: 'eatingOut', amount: 900 }, { category: 'gaming', amount: 500 }])
+  })
+})
+
+describe('lent and closed accounts', () => {
+  it('tells money lent out and closed accounts apart from everyday ones', () => {
+    const card = acct('Card'), dad = acct('Dad', 'UZS', 0, { lent: true }), old = acct('Old', 'UZS', 0, { closed: true })
+    const loan = acct('Loan', 'UZS', -100, { kind: 'debt', lent: true })
+    expect([card, dad, old, loan].map(isEveryday)).toEqual([true, false, false, false])
+    // A debt is never "lent", whatever the flag says.
+    expect([card, dad, old, loan].map(isLent)).toEqual([false, true, false, false])
+  })
+
+  it('adds what you are owed to the overview and leaves closed accounts out of the count', () => {
+    const card = acct('Card', 'UZS', 1000)
+    const dad = acct('Dad', 'UZS', 0, { lent: true, includeInTotal: false })
+    const loan = acct('Loan', 'UZS', -300, { kind: 'debt', includeInTotal: false })
+    const old = acct('Old', 'UZS', 0, { closed: true, includeInTotal: false })
+    const d = data([card, dad, loan, old], [tx('transfer', 400, 'UZS', { from: card.id, to: dad.id })])
+    const o = accountsOverview(d)
+    expect(o.assets).toBe(600)
+    expect(o.lent).toBe(400)
+    expect(o.debts).toBe(300)
+    expect(o.net).toBe(700)
+    expect(o.total).toBe(3)
+    expect(o.counted).toBe(1)
+    // Lending is a transfer: nothing was spent.
+    expect(monthExpense(d, NOW)).toBe(0)
+  })
+})
+
+describe('debtProgress', () => {
+  it('measures what is paid against everything borrowed, opening debt included', () => {
+    const card = acct('Card', 'UZS', 0)
+    const loan = acct('Loan', 'UZS', -1000, { kind: 'debt' })
+    const d = data([card, loan], [
+      tx('transfer', 500, 'UZS', { from: loan.id, to: card.id, category: 'loanReceived', date: daysAgo(5) }),
+      tx('transfer', 600, 'UZS', { from: card.id, to: loan.id, category: 'debtPayment', date: daysAgo(1) }),
+    ])
+    expect(debtProgress(d, loan)).toEqual({ borrowed: 1500, remaining: 900, paid: 600, fraction: 0.4 })
+  })
+
+  it('is complete, never more, once nothing is owed', () => {
+    const card = acct('Card', 'UZS', 0)
+    const loan = acct('Loan', 'UZS', -100, { kind: 'debt' })
+    const d = data([card, loan], [tx('transfer', 150, 'UZS', { from: card.id, to: loan.id, category: 'debtPayment' })])
+    expect(debtProgress(d, loan)).toMatchObject({ remaining: 0, paid: 100, fraction: 1 })
+  })
+
+  it('reports no progress for a debt nothing was borrowed on', () => {
+    const loan = acct('Loan', 'UZS', 0, { kind: 'debt' })
+    expect(debtProgress(data([loan]), loan)).toEqual({ borrowed: 0, remaining: 0, paid: 0, fraction: 0 })
+  })
+})
+
+describe('nextDebtPayment', () => {
+  const card = acct('Card', 'UZS', 0)
+  const plan = (extra: Partial<Account>, opening = -1000) => acct('Loan', 'UZS', opening, { kind: 'debt', ...extra })
+
+  it('is nothing without a schedule or without a debt', () => {
+    expect(nextDebtPayment(data([plan({})]), plan({}), NOW)).toBeNull()
+    const paidOff = plan({ monthlyPayment: 100, dueDay: 20 }, 0)
+    expect(nextDebtPayment(data([paidOff]), paidOff, NOW)).toBeNull()
+  })
+
+  it('gives this month\'s due day while it is still ahead, today included', () => {
+    const loan = plan({ monthlyPayment: 300, dueDay: 20 })
+    expect(nextDebtPayment(data([loan]), loan, NOW)).toEqual({ amount: 300, date: new Date(2026, 10, 20) })
+    const today = plan({ dueDay: 15 })
+    expect(nextDebtPayment(data([today]), today, NOW)).toEqual({ amount: null, date: new Date(2026, 10, 15) })
+  })
+
+  it('moves to next month once the day has passed', () => {
+    const loan = plan({ monthlyPayment: 300, dueDay: 10 })
+    expect(nextDebtPayment(data([loan]), loan, NOW)?.date).toEqual(new Date(2026, 11, 10))
+  })
+
+  it('moves to next month once this instalment is paid', () => {
+    const loan = plan({ monthlyPayment: 300, dueDay: 20 })
+    const paid = data([card, loan], [tx('transfer', 300, 'UZS', { from: card.id, to: loan.id, category: 'debtPayment', date: daysAgo(2) })])
+    expect(nextDebtPayment(paid, loan, NOW)).toEqual({ amount: 300, date: new Date(2026, 11, 20) })
+    // Part of it is not all of it.
+    const part = data([card, loan], [tx('transfer', 100, 'UZS', { from: card.id, to: loan.id, category: 'debtPayment', date: daysAgo(2) })])
+    expect(nextDebtPayment(part, loan, NOW)?.date).toEqual(new Date(2026, 10, 20))
+    // Last period's payment doesn't count for this one.
+    const old = data([card, loan], [tx('transfer', 300, 'UZS', { from: card.id, to: loan.id, category: 'debtPayment', date: new Date(2026, 9, 19, 12) })])
+    expect(nextDebtPayment(old, loan, NOW)?.date).toEqual(new Date(2026, 10, 20))
+  })
+
+  it('never asks for more than is owed, and gives an amount without a date when no day is set', () => {
+    const loan = plan({ monthlyPayment: 300 }, -120)
+    expect(nextDebtPayment(data([loan]), loan, NOW)).toEqual({ amount: 120, date: null })
+  })
+
+  it('uses the last day of a month that is shorter than the due day', () => {
+    const loan = plan({ dueDay: 31 })
+    expect(nextDebtPayment(data([loan]), loan, new Date(2027, 1, 3, 9))?.date).toEqual(new Date(2027, 1, 28))
+  })
+})
+
+describe('chart helpers', () => {
+  it('shows history back to the first spending, between a week and thirty days', () => {
+    expect(spendingHistoryDays(data(), NOW)).toBe(7)
+    expect(spendingHistoryDays(data([], [tx('expense', 5, 'UZS', { date: daysAgo(2) })]), NOW)).toBe(7)
+    expect(spendingHistoryDays(data([], [tx('expense', 5, 'UZS', { date: daysAgo(13) })]), NOW)).toBe(14)
+    expect(spendingHistoryDays(data([], [tx('expense', 5, 'UZS', { date: daysAgo(200) })]), NOW)).toBe(30)
+    // Income doesn't stretch a spending chart.
+    expect(spendingHistoryDays(data([], [tx('income', 5, 'UZS', { date: daysAgo(20) })]), NOW)).toBe(7)
+  })
+
+  it('caps the scale at the runner-up only when one value dwarfs the rest', () => {
+    expect(outlierCap([100, 120, 18000, 90])).toBe(120)
+    expect(outlierCap([100, 120, 360, 90])).toBeNull()
+    expect(outlierCap([0, 0, 500, 0, 20])).toBeNull()
+    expect(outlierCap([])).toBeNull()
+  })
+})
+
+describe('transactionMonths and involvesAccount', () => {
+  it('lists each month that has transactions once, newest first', () => {
+    const months = transactionMonths([
+      tx('expense', 1, 'UZS', { date: new Date(2026, 10, 3, 9) }),
+      tx('expense', 1, 'UZS', { date: new Date(2026, 8, 30, 23, 59) }),
+      tx('income', 1, 'UZS', { date: new Date(2026, 10, 28, 9) }),
+      tx('expense', 1, 'UZS', { date: new Date(2025, 11, 31, 9) }),
+    ])
+    expect(months).toEqual([new Date(2026, 10, 1), new Date(2026, 8, 1), new Date(2025, 11, 1)])
+    expect(transactionMonths([])).toEqual([])
+  })
+
+  it('finds an account on either side of a transaction', () => {
+    expect(involvesAccount(tx('expense', 1, 'UZS', { account: 'a' }), 'a')).toBe(true)
+    expect(involvesAccount(tx('transfer', 1, 'UZS', { from: 'a', to: 'b' }), 'b')).toBe(true)
+    expect(involvesAccount(tx('transfer', 1, 'UZS', { from: 'a', to: 'b' }), 'c')).toBe(false)
+    expect(involvesAccount(tx('expense', 1), 'a')).toBe(false)
+  })
+})
+
+describe('frequentEntries', () => {
+  const card = acct('Card')
+  const fare = (date: Date, amount = 2500) => tx('expense', amount, 'UZS', { category: 'transport', account: card.id, title: 'Transportation', date })
+
+  it('offers what was entered at least twice, most repeated first', () => {
+    const d = data([card], [
+      fare(daysAgo(1)), fare(daysAgo(2)), fare(daysAgo(3)),
+      tx('expense', 67000, 'UZS', { category: 'taxi', account: card.id, title: 'Taxi', date: daysAgo(1) }),
+      tx('expense', 67000, 'UZS', { category: 'taxi', account: card.id, title: 'Taxi', date: daysAgo(4) }),
+      tx('expense', 9999, 'UZS', { account: card.id, date: daysAgo(1) }),
+    ])
+    const found = frequentEntries(d, 3, NOW)
+    expect(found.map((e) => [e.category, e.amount, e.count])).toEqual([['transport', 2500, 3], ['taxi', 67000, 2]])
+    expect(found[0]).toMatchObject({ kind: 'expense', currency: 'UZS', accountID: card.id, title: 'Transportation' })
+  })
+
+  it('keeps entries apart by amount, account and note, and breaks ties by the most recent', () => {
+    const cash = acct('Cash')
+    const d = data([card, cash], [
+      fare(daysAgo(9)), fare(daysAgo(8)),
+      fare(daysAgo(2), 3000), fare(daysAgo(1), 3000),
+      tx('expense', 2500, 'UZS', { category: 'transport', account: cash.id, title: 'Transportation', date: daysAgo(1) }),
+      tx('expense', 2500, 'UZS', { category: 'transport', account: card.id, title: 'Metro', date: daysAgo(1) }),
+    ])
+    expect(frequentEntries(d, 3, NOW).map((e) => e.amount)).toEqual([3000, 2500])
+  })
+
+  it('ignores transfers and anything older than the window, and honours the limit', () => {
+    const d = data([card], [
+      tx('transfer', 500, 'UZS', { from: card.id, to: 'x', date: daysAgo(1) }),
+      tx('transfer', 500, 'UZS', { from: card.id, to: 'x', date: daysAgo(2) }),
+      fare(daysAgo(120)), fare(daysAgo(121)),
+      tx('income', 100, 'UZS', { account: card.id, date: daysAgo(1) }), tx('income', 100, 'UZS', { account: card.id, date: daysAgo(2) }),
+      tx('expense', 7, 'UZS', { account: card.id, date: daysAgo(1) }), tx('expense', 7, 'UZS', { account: card.id, date: daysAgo(2) }),
+    ])
+    expect(frequentEntries(d, 3, NOW).map((e) => e.kind).sort()).toEqual(['expense', 'income'])
+    expect(frequentEntries(d, 1, NOW)).toHaveLength(1)
+  })
+
+  it('drops a closed account from the suggestion instead of pointing at it', () => {
+    const old = acct('Old', 'UZS', 0, { closed: true })
+    const d = data([old], [
+      tx('expense', 7, 'UZS', { account: old.id, date: daysAgo(1) }), tx('expense', 7, 'UZS', { account: old.id, date: daysAgo(2) }),
+    ])
+    expect(frequentEntries(d, 3, NOW)[0].accountID).toBeUndefined()
   })
 })

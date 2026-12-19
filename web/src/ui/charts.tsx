@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { compactMoney, money, shortDay, categoryMeta, type Category, type CurrencyCode, type DailyAmount } from '../core'
+import { compactMoney, money, outlierCap, shortDay, categoryMeta, type Category, type CurrencyCode, type DailyAmount } from '../core'
 import { t } from '../i18n'
 import { categoryLabel } from '../i18n/labels'
 
@@ -62,23 +62,28 @@ export function SpendingAreaChart({ series: days, currency, height = 220, bucket
   const [hover, setHover] = useState<number | null>(null)
   const [wrap, w] = useWidth<HTMLDivElement>(640)
   const id = useId()
-  const padL = 4, padR = 62, padT = 14, padB = 26
+  // One huge purchase would flatten every other day into the baseline. The scale then follows the rest,
+  // and that one point runs off the top with its real amount written beside it.
+  const cap = useMemo(() => outlierCap(series.map((d) => d.amount)), [series])
+  const offScale = (v: number) => cap !== null && v > cap
+  const padL = 4, padR = 62, padT = cap === null ? 14 : 30, padB = 26
   const innerW = Math.max(1, w - padL - padR), innerH = height - padT - padB
-  const max = Math.max(1, ...series.map((d) => d.amount))
+  const max = Math.max(1, cap ?? Math.max(...series.map((d) => d.amount)))
   // Nice tick step: 1/2/5 × 10^n
   const rough = max / 3
   const pow = Math.pow(10, Math.floor(Math.log10(rough)))
   const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= rough) ?? pow
   const top = Math.ceil(max / step) * step
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step)
-  const y = (v: number) => padT + innerH - (v / top) * innerH
+  const y = (v: number) => (offScale(v) ? padT - 10 : padT + innerH - (Math.min(v, top) / top) * innerH)
   const stepX = series.length > 1 ? innerW / (series.length - 1) : 0
   const x = (i: number) => padL + i * stepX
   const pts = series.map((d, i) => ({ x: x(i), y: y(d.amount) }))
   const line = smoothPath(pts)
   const area = pts.length > 1 ? `${line} L${x(series.length - 1)},${y(0)} L${x(0)},${y(0)} Z` : ''
   // A hollow dot on every point while they stay sparse; past that only the latest keeps one.
-  const dots = series.length <= 16 ? series.map((_, i) => i) : [series.length - 1]
+  const dots = (series.length <= 16 ? series.map((_, i) => i) : [series.length - 1]).filter((i) => !offScale(series[i].amount))
+  const peaks = series.map((d, i) => ({ i, amount: d.amount })).filter((d) => offScale(d.amount))
   // A date label about every 70px, always including the latest point.
   const every = Math.max(1, Math.ceil(70 / Math.max(stepX, 1)))
   const labelled = series.map((_, i) => i).filter((i) => (series.length - 1 - i) % every === 0)
@@ -104,7 +109,9 @@ export function SpendingAreaChart({ series: days, currency, height = 220, bucket
           e.preventDefault()
           setHover((h) => Math.min(series.length - 1, Math.max(0, (h ?? series.length) + (e.key === 'ArrowLeft' ? -1 : 1))))
         }}>
-        <title id={`${id}-t`}>{t('Spending for the last {days} days, in {bucket}-day totals', { days: days.length, bucket })}</title>
+        <title id={`${id}-t`}>{bucket === 1
+          ? t('Spending for each of the last {days} days', { days: days.length })
+          : t('Spending for the last {days} days, in {bucket}-day totals', { days: days.length, bucket })}</title>
         <defs>
           <linearGradient id={`${id}-wash`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" className="area-top" />
@@ -125,12 +132,29 @@ export function SpendingAreaChart({ series: days, currency, height = 220, bucket
         {hover !== null && <line className="crosshair" x1={hx} x2={hx} y1={padT} y2={y(0)} />}
         {dots.filter((i) => i !== hover).map((i) => <circle key={i} className="dot" cx={x(i)} cy={y(series[i].amount)} r={4.5} />)}
         {hover !== null && <circle className="dot dot-active" cx={hx} cy={y(series[hover].amount)} r={5.5} />}
+        {/* Off the scale: an arrow where the line leaves the plot, and the amount it really reached. */}
+        {peaks.map((p) => {
+          const px = x(p.i)
+          const anchor = px < 70 ? 'start' : px > padL + innerW - 70 ? 'end' : 'middle'
+          const dx = anchor === 'start' ? 10 : anchor === 'end' ? -10 : 0
+          return (
+            <g key={p.i}>
+              <path className="peak-mark" d={`M${px - 5},${padT - 8} L${px},${padT - 14} L${px + 5},${padT - 8}`} />
+              <text className="peak-label" x={anchor === 'middle' ? px : px + dx} y={anchor === 'middle' ? padT - 19 : padT - 8} textAnchor={anchor}>{compactMoney(p.amount, currency)}</text>
+            </g>
+          )
+        })}
       </svg>
       {hover !== null && (
-        <div className="chart-tooltip" style={{ left: tipLeft, top: y(series[hover].amount), translate: '-50% calc(-100% - 12px)' }}>
+        <div className="chart-tooltip" style={{ left: tipLeft, top: y(series[hover].amount), translate: y(series[hover].amount) < 64 ? '-50% 14px' : '-50% calc(-100% - 12px)' }}>
           <strong className="num">{money(series[hover].amount, currency)}</strong>
           <span className="chart-tooltip-sub">{span(series[hover])}</span>
         </div>
+      )}
+      {peaks.length > 0 && (
+        <p className="micro muted num" style={{ marginBlockStart: 6 }}>
+          {t('{day} is off the scale: {amount}', { day: span(series[peaks[0].i]), amount: money(peaks[0].amount, currency) })}
+        </p>
       )}
       <table className="sr-only">
         <caption>{t('Daily spending')}</caption>

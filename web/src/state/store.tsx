@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  convert, defaultRates, emptyData, loadFromStorage, saveToStorage, sampleData, serializeAppData, sortAccounts, sortTransactions, moveAccount, nextAccountOrder,
+  convert, defaultRates, emptyData, liveGoal, loadFromStorage, saveToStorage, sampleData, serializeAppData, sortAccounts, sortTransactions, moveAccount, nextAccountOrder,
   type Account, type AccountKind, type AppData, type Budget, type CurrencyCode, type Goal, type Transaction,
 } from '../core'
 import { newID } from '../core/models'
@@ -232,12 +232,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     deleteAccount: (id) => update((d) => ({
       ...d,
       accounts: d.accounts.filter((a) => a.id !== id),
+      // A goal that followed this account keeps the progress it had, entered by hand from now on.
+      goals: d.goals.map((g) => {
+        if (g.accountID !== id) return g
+        const { accountID: _, ...rest } = { ...g, saved: liveGoal(d, g).saved }
+        return rest
+      }),
       transactions: d.transactions.map((t) => {
         if (t.accountID !== id && t.fromAccountID !== id && t.toAccountID !== id) return t
         const copy = { ...t }
         if (copy.accountID === id) delete copy.accountID
-        if (copy.fromAccountID === id) { delete copy.fromAccountID; delete copy.fromAccount }
-        if (copy.toAccountID === id) { delete copy.toAccountID; delete copy.toAccount }
+        // The name stays on the row, so a transfer still says where the money went after its account is gone.
+        if (copy.fromAccountID === id) delete copy.fromAccountID
+        if (copy.toAccountID === id) delete copy.toAccountID
         return copy
       }),
     })),

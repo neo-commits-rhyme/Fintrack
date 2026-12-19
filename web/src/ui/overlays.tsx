@@ -8,20 +8,38 @@ import { t } from '../i18n'
  * Modal sheet built on <dialog>: focus trapped by the platform, Escape closes, focus returns to the opener,
  * background inert via showModal(). Submit with Enter; Save disabled when `canSave` is false.
  */
-export function Sheet({ open, title, onClose, onSave, saveTitle, canSave = true, children, footnote, danger, wide }: {
-  open: boolean; title: string; onClose: () => void; onSave?: () => void; saveTitle?: string; canSave?: boolean; children: ReactNode; footnote?: ReactNode; danger?: boolean; wide?: boolean
+export function Sheet({ open, title, onClose, onSave, saveTitle, cancelTitle, canSave = true, whyNot, status, autoFocus = true, children, footnote, danger, wide }: {
+  open: boolean; title: string; onClose: () => void
+  /** Return false to keep the sheet open after saving (adding several in a row). */
+  onSave?: () => void | false
+  saveTitle?: string; cancelTitle?: string; canSave?: boolean
+  /** What is still missing. With it the save button stays enabled and says this when pressed too early, instead of sitting greyed out. */
+  whyNot?: string
+  /** A short confirmation shown above the buttons ("Added …"). */
+  status?: ReactNode
+  /** False opens without putting the cursor in a field, so a phone doesn't raise its keyboard just to show the sheet. */
+  autoFocus?: boolean
+  children: ReactNode; footnote?: ReactNode; danger?: boolean; wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  const [pressedEarly, setPressedEarly] = useState(false)
+  const problem = pressedEarly && !canSave ? whyNot : undefined
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
     if (open && !el.open) {
+      // showModal() focuses the element marked autofocus, else the first control: the title keeps the keyboard down.
+      const heading = el.querySelector<HTMLElement>('.sheet-head')
+      if (autoFocus) heading?.removeAttribute('autofocus')
+      else heading?.setAttribute('autofocus', '')
       el.showModal()
-      // Focus the first field, not the Cancel button.
-      const first = el.querySelector<HTMLElement>('input, select, textarea, [role="radio"][aria-checked="true"], button.btn-primary')
-      first?.focus()
+      if (autoFocus) {
+        // Focus the first field, not the Cancel button.
+        const first = el.querySelector<HTMLElement>('input, select, textarea, [role="radio"][aria-checked="true"], button.btn-primary')
+        first?.focus()
+      }
     } else if (!open && el.open && !el.classList.contains('closing')) {
       // Exit softer than the enter: a short fade, then the real close.
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -31,7 +49,7 @@ export function Sheet({ open, title, onClose, onSave, saveTitle, canSave = true,
         if (el.open) el.close()
       }, reduce ? 0 : 150)
     }
-  }, [open])
+  }, [open, autoFocus])
 
   // Inside Telegram, its Back button closes the sheet.
   const closeRef = useRef(onClose)
@@ -43,23 +61,35 @@ export function Sheet({ open, title, onClose, onSave, saveTitle, canSave = true,
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!canSave || !onSave) return
-    onSave()
-    onClose()
+    if (!onSave) return
+    if (!canSave) {
+      // Say what is missing and go to it.
+      setPressedEarly(true)
+      ref.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not([role="radiogroup"]), [data-required-empty], [role="radiogroup"][aria-invalid="true"] [tabindex="0"]')?.focus()
+      return
+    }
+    setPressedEarly(false)
+    if (onSave() !== false) onClose()
   }
 
   return (
     <dialog ref={ref} className={`sheet${wide ? ' sheet-wide' : ''}`} aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); onClose() }}
       onClick={(e) => { if (e.target === ref.current) onClose() }}>
       <form className="sheet-form" onSubmit={submit} noValidate>
-        <h2 id={titleId} className="sheet-head">{title}</h2>
+        <h2 id={titleId} className="sheet-head" tabIndex={-1}>{title}</h2>
         <div className="sheet-body">
           {children}
           {footnote && <p className="sheet-footnote">{footnote}</p>}
         </div>
+        {/* Always present, so a message that appears later is announced. */}
+        <div aria-live="polite">
+          {problem
+            ? <p className="sheet-status is-problem"><Icon name="alert-circle" size={15} strokeWidth={2} />{problem}</p>
+            : status ? <p className="sheet-status"><Icon name="check" size={15} strokeWidth={2} />{status}</p> : null}
+        </div>
         <div className="sheet-foot">
-          <Button type="button" onClick={onClose}>{t('Cancel')}</Button>
-          {onSave && <Button type="submit" variant={danger ? 'danger-solid' : 'primary'} disabled={!canSave}>{saveTitle ?? t('Save')}</Button>}
+          <Button type="button" onClick={onClose}>{cancelTitle ?? t('Cancel')}</Button>
+          {onSave && <Button type="submit" variant={danger ? 'danger-solid' : 'primary'} disabled={!canSave && !whyNot}>{saveTitle ?? t('Save')}</Button>}
         </div>
       </form>
     </dialog>

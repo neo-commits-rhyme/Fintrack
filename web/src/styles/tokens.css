@@ -13,6 +13,8 @@
   --text-caption: 0.875rem;  /* 14 */
   --text-small: 0.8125rem;   /* 13 */
   --text-micro: 0.75rem;     /* 12 */
+  --text-number: 1.1875rem;  /* 19 — amounts in rows and compact cards */
+  --text-sheet: 1.25rem;     /* 20 — sheet titles */
 
   /* Spacing */
   --space-1: 4px;
@@ -61,7 +63,7 @@
   --income: oklch(0.5 0.135 145);          /* same hue as dark mode; 20° from the accent, as in dark */
   --income-soft: oklch(0.5 0.135 145 / 0.12);
   --expense: oklch(0.55 0.21 25);
-  --expense-soft: oklch(0.55 0.21 25 / 0.12);
+  --expense-soft: oklch(0.55 0.21 25 / 0.1);
   --income-fg: oklch(1 0 0);
   --expense-fg: oklch(1 0 0);
   --focus: oklch(0.5 0.104 165);
@@ -69,6 +71,9 @@
   --control-bg-hover: oklch(0.3 0.03 180 / 0.085);
   --track: oklch(0.3 0.03 180 / 0.09);
   --selection: oklch(0.5 0.104 165 / 0.22);
+  /* The chosen option in a plain toggle: a raised neutral pill, so filled colour is left for the main action. */
+  --seg-on: oklch(1 0 0);
+  --seg-shadow: 0 1px 2px oklch(0.3 0.04 180 / 0.12), 0 1px 6px oklch(0.3 0.04 180 / 0.08);
 
   /* Categorical tints (one hue each, fixed order) */
   --tint-green: oklch(0.62 0.17 150);
@@ -99,8 +104,8 @@
     --shadow-card: 0 1px 0 oklch(1 0 0 / 0.06) inset;
     --shadow-pop: 0 2px 6px oklch(0 0 0 / 0.3), 0 20px 50px oklch(0 0 0 / 0.5);
     --text: oklch(0.96 0 0);
-    --text-2: oklch(0.84 0 0);
-    --text-3: oklch(0.8 0 0);
+    --text-2: oklch(0.78 0 0);
+    --text-3: oklch(0.69 0 0);
     --accent: oklch(0.82 0.16 165);      /* brand mint */
     --accent-deep: oklch(0.55 0.097 185);
     --accent-fg: oklch(0.15 0.02 165);
@@ -116,6 +121,8 @@
     --control-bg-hover: oklch(1 0 0 / 0.12);
     --track: oklch(1 0 0 / 0.12);
     --selection: oklch(0.82 0.16 165 / 0.3);
+  --seg-on: oklch(1 0 0 / 0.16);
+  --seg-shadow: 0 1px 2px oklch(0 0 0 / 0.25);
 
     --tint-green: oklch(0.87 0.17 145);
     --tint-mint: oklch(0.82 0.13 170);
@@ -145,8 +152,8 @@
   --shadow-card: 0 1px 0 oklch(1 0 0 / 0.06) inset;
   --shadow-pop: 0 2px 6px oklch(0 0 0 / 0.3), 0 20px 50px oklch(0 0 0 / 0.5);
   --text: oklch(0.96 0 0);
-  --text-2: oklch(0.84 0 0);
-  --text-3: oklch(0.8 0 0);
+  --text-2: oklch(0.78 0 0);
+  --text-3: oklch(0.69 0 0);
   --accent: oklch(0.82 0.16 165);
   --accent-deep: oklch(0.55 0.097 185);
   --accent-fg: oklch(0.15 0.02 165);
@@ -162,6 +169,8 @@
   --control-bg-hover: oklch(1 0 0 / 0.12);
   --track: oklch(1 0 0 / 0.12);
   --selection: oklch(0.82 0.16 165 / 0.3);
+  --seg-on: oklch(1 0 0 / 0.16);
+  --seg-shadow: 0 1px 2px oklch(0 0 0 / 0.25);
 
   --tint-green: oklch(0.87 0.17 145);
   --tint-mint: oklch(0.82 0.13 170);

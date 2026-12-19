@@ -1,9 +1,10 @@
 import { useStore } from '../state/store'
 import {
   balancesByCurrency, budgetStatus, categoryMeta, compactMoney, dailyExpenses, dayLabel, headlineBalance, inDisplay,
-  isDebtPayment, isLoanReceived, money, monthExpense, monthIncome, monthName, monthSpendingByCategory, parseISO, type AppData, type Transaction,
+  isDebtPayment, isLoanReceived, money, monthDebtRepaid, monthExpense, monthIncome, monthName, monthSpendingByCategory, parseISO, spendingAmount, spendingHistoryDays,
+  type AppData, type Transaction,
 } from '../core'
-import { BalanceSplit, Card, CategoryBadge, Donut, EmptyState, Icon, Page, ProgressBar, SectionHeader, SpendingAreaChart, StatTile } from '../ui'
+import { BalanceSplit, Card, CategoryBadge, Donut, EmptyState, Icon, Page, ProgressBar, SectionHeader, SpendingAreaChart } from '../ui'
 import { t } from '../i18n'
 import { categoryLabel, transactionTitle } from '../i18n/labels'
 
@@ -18,8 +19,11 @@ export function DashboardScreen() {
   const dc = data.displayCurrency
   const income = monthIncome(data, now)
   const expense = monthExpense(data, now)
+  const repaid = monthDebtRepaid(data, now)
   const split = balancesByCurrency(data)
-  const series = dailyExpenses(data, 30, now)
+  // Back to the first spending, up to 30 days: a new user's chart isn't mostly empty days.
+  const chartDays = spendingHistoryDays(data, now)
+  const series = dailyExpenses(data, chartDays, now)
   const breakdown = monthSpendingByCategory(data, now)
   const top = breakdown.slice(0, 5)
   const recent = data.transactions.slice(0, 6)
@@ -68,15 +72,19 @@ export function DashboardScreen() {
         </Card>
       ) : (
       <>
-      <div className="grid grid-2">
-        <StatTile title={t('Income · {month}', { month: monthName(now) })} value={money(income, dc)} icon="arrow-up-right" tone="income" />
-        <StatTile title={t('Spending · {month}', { month: monthName(now) })} value={money(expense, dc)} icon="arrow-down-right" tone="expense" />
-      </div>
+      <SectionHeader title={monthName(now)} />
+      <Card>
+        <div className="month-stats">
+          <MonthStat title={t('Income')} value={money(income, dc)} icon="arrow-up-right" tone="income" />
+          <MonthStat title={t('Spending')} value={money(expense, dc)} icon="arrow-down-right" tone="expense"
+            detail={repaid > 0 ? t('Plus {amount} repaid on loans', { amount: money(repaid, dc) }) : undefined} />
+        </div>
+      </Card>
 
-      <SectionHeader title={t('Spending, last 30 days')} />
+      <SectionHeader title={t('Spending, last {n} days', { n: chartDays })} />
       <Card>
         {series.some((d) => d.amount > 0)
-          ? <SpendingAreaChart series={series} currency={dc} />
+          ? <SpendingAreaChart series={series} currency={dc} bucket={chartDays <= 16 ? 1 : 3} />
           : <EmptyState icon="bar-chart" title={t('No spending recorded')} message={t('Add expenses to see your spending here.')} />}
       </Card>
 
@@ -149,10 +157,22 @@ export function DashboardScreen() {
   )
 }
 
+/** One of the month's two figures: label and number side by side on a phone, stacked when there is room. */
+function MonthStat({ title, value, icon, tone, detail }: { title: string; value: string; icon: string; tone: 'income' | 'expense'; detail?: string }) {
+  return (
+    <div className="month-stat">
+      <span className="icon-chip" style={{ color: `var(--${tone})`, background: `var(--${tone}-soft)` }} aria-hidden="true"><Icon name={icon} size={13} strokeWidth={2} /></span>
+      <span className="caption">{title}</span>
+      <span className="stat-number">{value}</span>
+      {detail && <span className="micro muted num">{detail}</span>}
+    </div>
+  )
+}
+
 function RecentRow({ tx }: { tx: Transaction }) {
   const { data, now } = useStore()
   const dc = data.displayCurrency
-  const { text, tone } = signedDisplay(tx, money(displayAmount(data, tx), dc))
+  const { text, tone } = signedDisplay(data, tx, money(displayAmount(data, tx), dc))
   return (
     <div className="list-row">
       <CategoryBadge category={tx.category} size={34} />
@@ -173,10 +193,13 @@ export function displayAmount(data: AppData, tx: Transaction): number {
   return tx.toAmount != null && tx.toCurrency ? inDisplay(data, tx.toAmount, tx.toCurrency) : inDisplay(data, tx.amount, tx.currency)
 }
 
-/** One sign rule shared by Dashboard and Transactions: income +, expense/debt payment −, loan + (neutral), transfer unsigned. */
-export function signedDisplay(tx: Transaction, formatted: string): { text: string; tone: '' | 'income' } {
+/**
+ * One sign rule shared by Dashboard and Transactions: income +, expense −, loan + (neutral), transfer unsigned.
+ * A debt payment is − when it counts as spending, unsigned when it only returns money borrowed in the app.
+ */
+export function signedDisplay(data: AppData, tx: Transaction, formatted: string): { text: string; tone: '' | 'income' } {
   if (tx.kind === 'income') return { text: `+${formatted}`, tone: 'income' }
-  if (tx.kind === 'expense' || isDebtPayment(tx)) return { text: `−${formatted}`, tone: '' }
+  if (tx.kind === 'expense' || (isDebtPayment(tx) && spendingAmount(data, tx) > 0)) return { text: `−${formatted}`, tone: '' }
   if (isLoanReceived(tx)) return { text: `+${formatted}`, tone: '' }
   return { text: formatted, tone: '' }
 }

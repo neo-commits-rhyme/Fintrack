@@ -49,7 +49,7 @@ export function EmptyState({ icon, title, message, children }: { icon: string; t
   )
 }
 
-export function StatTile({ title, value, icon, tone }: { title: string; value: string; icon: string; tone: 'income' | 'expense' | 'accent' }) {
+export function StatTile({ title, value, icon, tone, detail }: { title: string; value: string; icon: string; tone: 'income' | 'expense' | 'accent'; detail?: string }) {
   const color = tone === 'income' ? 'var(--income)' : tone === 'expense' ? 'var(--expense)' : 'var(--accent)'
   const bg = tone === 'income' ? 'var(--income-soft)' : tone === 'expense' ? 'var(--expense-soft)' : 'var(--accent-soft)'
   return (
@@ -60,6 +60,7 @@ export function StatTile({ title, value, icon, tone }: { title: string; value: s
           <span className="caption">{title}</span>
         </div>
         <div className="stat-number truncate">{value}</div>
+        {detail && <span className="micro muted num">{detail}</span>}
       </div>
     </Card>
   )
@@ -362,7 +363,8 @@ export function CategoryChips({ top, all, value, onChange, label, tone }: {
   top: Category[]; all: Category[]; value: Category; onChange: (c: Category) => void; label: string; tone?: 'income' | 'expense'
 }) {
   const [expanded, setExpanded] = useState(false)
-  const shown = expanded ? all : top.includes(value) || !all.includes(value) ? top : [...top, value]
+  // A choice from behind "More" takes the last favourite's place, so the grid stays two full rows.
+  const shown = expanded ? all : top.includes(value) || !all.includes(value) ? top : [...top.slice(0, Math.max(0, top.length - 1)), value]
   const hidden = all.length - shown.length
   return (
     <div className="cat-chip-grid" role="radiogroup" aria-label={label} data-tone={tone}>
@@ -422,7 +424,7 @@ export function AccountPicker({ choices, ranked, value, onChange, label, describ
               <Icon name={c.icon} size={15} strokeWidth={2} />
             </span>
             <span className="acct-btn-text">
-              <span className="acct-btn-title truncate">{c.title}</span>
+              <span className="acct-btn-title">{c.title}</span>
               {c.detail && <span className="acct-btn-detail truncate num">{c.detail}</span>}
             </span>
           </button>

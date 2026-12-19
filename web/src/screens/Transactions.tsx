@@ -1,14 +1,15 @@
 import { useCallback, useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useStore } from '../state/store'
 import {
-  balanceOf, CATEGORIES, compactMoney, categoryMeta, convert, dayLabel, expenseCategories, frequentAccounts, frequentCategories, inDisplay, incomeCategories,
-  isDebtPayment, isLoanReceived, isSameDay, isSpending, money, monthExpense, monthIncome, newID, parseISO, signedAmount, startOfDay,
+  balanceOf, CATEGORIES, compactMoney, categoryMeta, convert, dayLabel, expenseCategories, frequentAccounts, frequentCategories, frequentEntries, inDisplay, incomeCategories,
+  involvesAccount, isDebtPayment, isEveryday, isLoanReceived, isSameDay, isSpending, money, monthExpense, monthIncome, monthName, newID, parseISO, signedAmount, spendingAmount,
+  startOfDay, startOfMonth, transactionMatches, transactionMonths,
   toISO, toDateInputValue, parseStatement, readXlsxRows, StatementFormatError, XlsxError,
-  type Account, type Category, type CurrencyCode, type StatementRow, type Transaction, type TransactionKind,
+  type Account, type Category, type CurrencyCode, type EntryTemplate, type StatementRow, type Transaction, type TransactionKind,
 } from '../core'
 import {
   accountTint, AccountPicker, AmountInput, Button, Card, CategoryBadge, CategoryChips, iconName, ConfirmDialog, CurrencySelect, DayPicker, EmptyState, Field, Icon, Page,
-  Segmented, Select, Sheet, TextInput,
+  Segmented, Select, Sheet, Switch, TextInput,
 } from '../ui'
 import type { AccountChoice } from '../ui'
 import { displayAmount, signedDisplay } from './Dashboard'
@@ -65,17 +66,30 @@ function kindMatches(filter: KindFilter, tx: Transaction): boolean {
 
 // ---------- Screen ----------
 
+/** `#/transactions?account=<id>` opens the list already narrowed to one account (from an account card). */
+function accountFromHash(): string {
+  return new URLSearchParams(location.hash.split('?')[1] ?? '').get('account') ?? ''
+}
+
+const sameMonth = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()
+
 export function TransactionsScreen() {
-  const { data, now, deleteTransaction } = useStore()
+  const { data, now, deleteTransaction, requestNewTransaction } = useStore()
   const dc = data.displayCurrency
   const [search, setSearch] = useState('')
   const [kindFilter, setKindFilter] = useState<KindFilter>('all')
   const [categoryFilter, setCategoryFilter] = useState<Category | ''>('')
+  const [accountFilter, setAccountFilter] = useState(accountFromHash)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  /** The month on screen; null follows the latest month that has something to show. */
+  const [pickedMonth, setPickedMonth] = useState<Date | null>(null)
+  const filtersId = useId()
   const editor = useSheetSession<Transaction>()
   const importer = useSheetSession<StatementRow[]>()
   const fileInput = useRef<HTMLInputElement>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const [importedCount, setImportedCount] = useState<number | null>(null)
+  const [pendingDeletion, setPendingDeletion] = useState<Transaction | null>(null)
 
   const onStatementPicked = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -91,31 +105,58 @@ export function TransactionsScreen() {
       setImportError(err instanceof XlsxError || err instanceof StatementFormatError ? t(err.message) : t('That file couldn’t be read.'))
     }
   }
-  const [pendingDeletion, setPendingDeletion] = useState<Transaction | null>(null)
 
-  // New entries open in the app-wide sheet (the add button, ⌘N); this screen's sheet edits existing ones.
-  const { requestNewTransaction } = useStore()
+  // A changed filter goes back to the latest month that has something to show.
+  const pickKind = (v: KindFilter) => { setKindFilter(v); setPickedMonth(null) }
+  const pickCategory = (v: Category | '') => { setCategoryFilter(v); setPickedMonth(null) }
+  const pickAccount = (v: string) => {
+    setAccountFilter(v)
+    setPickedMonth(null)
+    // Drop the account from the address, so going back and forth doesn't bring the filter back.
+    if (location.hash.includes('?')) history.replaceState(null, '', '#/transactions')
+  }
+  const clearFilters = () => { setSearch(''); pickKind('all'); pickCategory(''); pickAccount('') }
 
   const count = data.transactions.length
-  const net = monthIncome(data, now) - monthExpense(data, now)
-  const subtitle = t('{amount} net this month', { amount: `${net > 0 ? '+' : ''}${money(net, dc)}` })
+  const account = data.accounts.find((a) => a.id === accountFilter)
+  const searching = search.trim() !== ''
+  const activeFilters = (kindFilter !== 'all' ? 1 : 0) + (categoryFilter ? 1 : 0) + (account ? 1 : 0)
 
-  const filtered = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase()
+  /** Everything the search and filters let through, in every month. */
+  const matching = useMemo(() => {
+    const names = new Map(data.accounts.map((a) => [a.id, a.name]))
+    const name = (id?: string, stored?: string) => (id ? names.get(id) : undefined) ?? stored ?? ''
     return data.transactions.filter((tx) => {
       if (!kindMatches(kindFilter, tx)) return false
       if (categoryFilter && tx.category !== categoryFilter) return false
-      if (!query) return true
-      return tx.title.toLocaleLowerCase().includes(query)
-        || tx.note.toLocaleLowerCase().includes(query)
-        || categoryLabel(tx.category).toLocaleLowerCase().includes(query)
+      if (account && !involvesAccount(tx, account.id)) return false
+      // Also found by category and by the accounts involved, so "cash" or "uzum" lists what touched that account.
+      return transactionMatches(tx, search, [
+        categoryLabel(tx.category), name(tx.accountID), name(tx.fromAccountID, tx.fromAccount), name(tx.toAccountID, tx.toAccount),
+      ])
     })
-  }, [data.transactions, search, kindFilter, categoryFilter])
+  }, [data.transactions, data.accounts, search, kindFilter, categoryFilter, account])
+
+  // One month at a time; a search looks through all of them.
+  const thisMonth = startOfMonth(now)
+  const months = useMemo(() => transactionMonths(matching), [matching])
+  const month = pickedMonth ?? months.find((m) => m <= thisMonth) ?? months[months.length - 1] ?? thisMonth
+  const stops = useMemo(() => {
+    const all = new Map([...months, thisMonth, month].map((m) => [m.getTime(), m]))
+    return [...all.values()].sort((a, b) => a.getTime() - b.getTime())
+  }, [months, thisMonth.getTime(), month.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
+  const at = stops.findIndex((m) => sameMonth(m, month))
+  const earlier = stops[at - 1]
+  const later = stops[at + 1]
+  const shown = useMemo(
+    () => (searching ? matching : matching.filter((tx) => sameMonth(parseISO(tx.date), month))),
+    [matching, searching, month.getTime()], // eslint-disable-line react-hooks/exhaustive-deps
+  )
 
   /** Bucketed by local calendar day, newest day first; store order (newest first) kept inside each day. */
   const groups = useMemo(() => {
     const map = new Map<string, { day: Date; items: Transaction[] }>()
-    for (const tx of filtered) {
+    for (const tx of shown) {
       const day = startOfDay(parseISO(tx.date))
       const key = toDateInputValue(day)
       const g = map.get(key)
@@ -123,19 +164,35 @@ export function TransactionsScreen() {
       else map.set(key, { day, items: [tx] })
     }
     return [...map.values()].sort((a, b) => b.day.getTime() - a.day.getTime())
-  }, [filtered])
+  }, [shown])
 
-  const dayTotal = (items: Transaction[]) => {
-    // Debt payments are net-worth neutral but the user counts them as money out for the day.
-    const total = items.reduce((sum, tx) => sum + inDisplay(data, isDebtPayment(tx) ? -tx.amount : signedAmount(tx), tx.currency), 0)
-    const formatted = money(total, dc)
-    return total > 0 ? `+${formatted}` : formatted
+  const signed = (amount: number) => (amount > 0 ? `+${money(amount, dc)}` : money(amount, dc))
+  // Debt payments are net-worth neutral; the part that counts as spending is money out.
+  // Looking at one account, the totals are what went into and out of that account, transfers included.
+  const worth = (tx: Transaction) => {
+    if (!account) return inDisplay(data, isDebtPayment(tx) ? -spendingAmount(data, tx) : signedAmount(tx), tx.currency)
+    if (tx.kind !== 'transfer') return inDisplay(data, signedAmount(tx), tx.currency)
+    const arrived = tx.toAccountID === account.id ? (tx.toAmount != null && tx.toCurrency ? inDisplay(data, tx.toAmount, tx.toCurrency) : inDisplay(data, tx.amount, tx.currency)) : 0
+    const left = tx.fromAccountID === account.id ? inDisplay(data, tx.amount, tx.currency) : 0
+    return arrived - left
   }
+  const total = (items: Transaction[]) => items.reduce((sum, tx) => sum + worth(tx), 0)
+
+  const monthTitle = `${monthName(month)} ${month.getFullYear()}`
+  // Unfiltered, the month's own bottom line; filtered, how much of it is on screen.
+  const summary = searching || activeFilters > 0
+    ? `${t('{n} transaction|{n} transactions', { n: shown.length })} · ${signed(total(shown))}`
+    : t('{amount} net', { amount: signed(monthIncome(data, month) - monthExpense(data, month)) })
+
+  const chips = [
+    ...(kindFilter !== 'all' ? [{ key: 'kind', label: t(kindFilterOptions.find((o) => o.value === kindFilter)!.label), clear: () => pickKind('all') }] : []),
+    ...(categoryFilter ? [{ key: 'category', label: categoryLabel(categoryFilter), clear: () => pickCategory('') }] : []),
+    ...(account ? [{ key: 'account', label: account.name, clear: () => pickAccount('') }] : []),
+  ]
 
   return (
     <Page
       title={t('Monitoring')}
-      subtitle={subtitle}
       actions={
         <>
         <input ref={fileInput} type="file" hidden accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onStatementPicked} />
@@ -160,70 +217,104 @@ export function TransactionsScreen() {
           <Button size="sm" onClick={() => setImportedCount(null)}>{t('Dismiss')}</Button>
         </div>
       )}
+
       <Card className="card-small">
-        <div className="row row-wrap" style={{ alignItems: 'flex-end', gap: 'var(--space-3)' }}>
-          <div className="grow" style={{ flexBasis: 220 }}>
-            <Field label={t('Search')}>
-              {(id) => (
-                <div style={{ position: 'relative' }}>
-                  <span className="faint" style={{ position: 'absolute', insetInlineStart: 12, top: '50%', translate: '0 -50%', display: 'flex', pointerEvents: 'none' }}>
-                    <Icon name="search" size={15} strokeWidth={2} />
-                  </span>
-                  <TextInput
-                    id={id}
-                    type="text"
-                    value={search}
-                    placeholder={t('Search transactions')}
-                    autoComplete="off"
-                    onChange={(e) => setSearch(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Escape' && search) { e.preventDefault(); setSearch('') } }}
-                    style={{ paddingInlineStart: 34, paddingInlineEnd: search ? 42 : 12 }}
-                  />
-                  {search && (
-                    <Button variant="ghost" iconOnly icon="x" onClick={() => setSearch('')}
-                      style={{ position: 'absolute', insetInlineEnd: 2, top: '50%', translate: '0 -50%' }}>
-                      {t('Clear search')}
-                    </Button>
-                  )}
-                </div>
-              )}
-            </Field>
+        <div className="filter-bar">
+          <div className="search-field">
+            <label htmlFor={`${filtersId}-search`} className="sr-only">{t('Search')}</label>
+            <span className="faint" style={{ position: 'absolute', insetInlineStart: 12, top: '50%', translate: '0 -50%', display: 'flex', pointerEvents: 'none' }}>
+              <Icon name="search" size={15} strokeWidth={2} />
+            </span>
+            <TextInput
+              id={`${filtersId}-search`}
+              type="search"
+              enterKeyHint="search"
+              value={search}
+              placeholder={t('Search transactions')}
+              autoComplete="off"
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Escape' && search) { e.preventDefault(); setSearch('') } }}
+              style={{ paddingInlineStart: 34, paddingInlineEnd: search ? 42 : 12 }}
+            />
+            {search && (
+              <Button variant="ghost" iconOnly icon="x" onClick={() => setSearch('')}
+                style={{ position: 'absolute', insetInlineEnd: 2, top: '50%', translate: '0 -50%' }}>
+                {t('Clear search')}
+              </Button>
+            )}
           </div>
-          <div className="field" style={{ maxWidth: '100%' }}>
+          {/* Phones keep the filters folded away so the list starts on the first screen. */}
+          <Button iconOnly icon="sliders" className="compact-only filter-toggle" aria-expanded={filtersOpen} aria-controls={filtersId}
+            onClick={() => setFiltersOpen((v) => !v)}>
+            {activeFilters > 0 ? t('Filters, {n} on', { n: activeFilters }) : t('Filters')}
+            {activeFilters > 0 && <span className="filter-count" aria-hidden="true">{activeFilters}</span>}
+          </Button>
+        </div>
+        <div id={filtersId} className="filters-panel" data-open={filtersOpen || undefined}>
+          <div className="field">
             <span className="field-label" aria-hidden="true">{t('Kind')}</span>
-            <div style={{ maxWidth: '100%', overflowX: 'auto' }}>
-              <Segmented label={t('Kind')} options={kindFilterOptions.map((o) => ({ ...o, label: t(o.label) }))} value={kindFilter} onChange={setKindFilter} />
-            </div>
+            <Segmented label={t('Kind')} options={kindFilterOptions.map((o) => ({ ...o, label: t(o.label) }))} value={kindFilter} onChange={pickKind} />
           </div>
-          <div style={{ flex: '1 1 160px', maxWidth: 240 }}>
-            <Field label={t('Category')}>
+          <Field label={t('Category')}>
+            {(id) => (
+              <Select id={id} value={categoryFilter} onChange={(e) => pickCategory(e.target.value as Category | '')}>
+                <option value="">{t('All categories')}</option>
+                {CATEGORIES.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}
+              </Select>
+            )}
+          </Field>
+          {data.accounts.length > 0 && (
+            <Field label={t('Account')}>
               {(id) => (
-                <Select id={id} value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value as Category | '')}>
-                  <option value="">{t('All categories')}</option>
-                  {CATEGORIES.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}
+                <Select id={id} value={account?.id ?? ''} onChange={(e) => pickAccount(e.target.value)}>
+                  <option value="">{t('All accounts')}</option>
+                  {data.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </Select>
               )}
             </Field>
-          </div>
+          )}
         </div>
+        {/* Folded filters still show what they are doing. */}
+        {!filtersOpen && chips.length > 0 && (
+          <div className="filter-chips compact-only">
+            {chips.map((c) => (
+              <button key={`c-${c.key}`} type="button" className="filter-chip" onClick={c.clear} aria-label={t('Remove filter: {name}', { name: c.label })}>
+                {c.label}<Icon name="x" size={14} strokeWidth={2} />
+              </button>
+            ))}
+          </div>
+        )}
       </Card>
+
+      {count > 0 && (
+        <div className="month-nav">
+          <Button iconOnly icon="chevron-left" variant="ghost" disabled={searching || !earlier} onClick={() => earlier && setPickedMonth(earlier)}>{t('Earlier month')}</Button>
+          <div className="month-nav-title" aria-live="polite">
+            <h2>{searching ? t('All months') : monthTitle}</h2>
+            <span className="caption num">{summary}</span>
+          </div>
+          <Button iconOnly icon="chevron-right" variant="ghost" disabled={searching || !later} onClick={() => later && setPickedMonth(later)}>{t('Later month')}</Button>
+        </div>
+      )}
 
       {groups.length === 0 ? (
         <Card>
           {count === 0
             ? <EmptyState icon="list-checks" title={t('No transactions yet')} message={t('Tap + to record your first income or expense.')} />
-            : (
-              <EmptyState icon="search" title={t('No matching transactions')} message={t('Try a different search, or broaden the kind and category filters.')}>
-                <Button onClick={() => { setSearch(''); setKindFilter('all'); setCategoryFilter('') }}>{t('Clear filters')}</Button>
+            : searching || activeFilters > 0 ? (
+              <EmptyState icon="search" title={t('No matching transactions')}
+                message={matching.length > 0 ? t('Nothing in {month} matches. Other months do.', { month: monthTitle }) : t('Try a different search, or broaden the filters.')}>
+                <Button onClick={clearFilters}>{t('Clear filters')}</Button>
               </EmptyState>
-            )}
+            )
+            : <EmptyState icon="list-checks" title={t('Nothing in {month} yet', { month: monthTitle })} message={t('Tap + to add a transaction, or go back a month.')} />}
         </Card>
       ) : (
         groups.map((g) => (
           <section key={toDateInputValue(g.day)} className="stack" aria-label={dayLabel(g.day, now)}>
-            <div className="section-head">
-              <h2>{dayLabel(g.day, now)}</h2>
-              <span className="caption num">{dayTotal(g.items)}</span>
+            <div className="section-head day-head">
+              <h3>{dayLabel(g.day, now)}</h3>
+              <span className="caption num">{signed(total(g.items))}</span>
             </div>
             <Card>
               <div className="list">
@@ -237,10 +328,10 @@ export function TransactionsScreen() {
       )}
 
       {importer.key > 0 && importer.item && (
-        <ImportStatementSheet key={importer.key} open={importer.open} rows={importer.item} onClose={importer.hide} onImported={setImportedCount} />
+        <ImportStatementSheet key={`importer-${importer.key}`} open={importer.open} rows={importer.item} onClose={importer.hide} onImported={setImportedCount} />
       )}
       {editor.key > 0 && (
-        <TransactionEditorSheet key={editor.key} open={editor.open} editing={editor.item} onClose={editor.hide}
+        <TransactionEditorSheet key={`editor-${editor.key}`} open={editor.open} editing={editor.item} onClose={editor.hide}
           onDelete={editor.item ? () => { const tx = editor.item; editor.hide(); setPendingDeletion(tx) } : undefined} />
       )}
 
@@ -250,7 +341,7 @@ export function TransactionsScreen() {
         message={pendingDeletion
           ? t('{amount} from {day} will be removed. This cannot be undone.', { amount: money(pendingDeletion.amount, pendingDeletion.currency), day: relativeDay(dayLabel(parseISO(pendingDeletion.date), now)) })
           : ''}
-        confirmTitle={pendingDeletion ? t('Delete “{name}”', { name: transactionTitle(pendingDeletion) }) : t('Delete')}
+        confirmTitle={t('Delete')}
         onConfirm={() => { if (pendingDeletion) deleteTransaction(pendingDeletion.id) }}
         onClose={() => setPendingDeletion(null)}
       />
@@ -267,10 +358,12 @@ function TransactionRow({ tx, onEdit }: { tx: Transaction; onEdit: () => void })
 
   let detail: string
   if (tx.kind === 'transfer') {
-    const from = accountName(tx.fromAccountID) ?? tx.fromAccount ?? t('Unlinked')
-    const to = accountName(tx.toAccountID) ?? tx.toAccount ?? t('Unlinked')
+    // An end whose account is gone keeps the name it had; with nothing known, only the other end is named.
+    const from = accountName(tx.fromAccountID) ?? tx.fromAccount
+    const to = accountName(tx.toAccountID) ?? tx.toAccount
     const received = tx.toAmount != null && tx.toCurrency ? ` · ${t('received {amount}', { amount: money(tx.toAmount, tx.toCurrency) })}` : ''
-    detail = `${from} → ${to}${received}`
+    const ends = from && to ? `${from} → ${to}` : from ? t('From {account}', { account: from }) : to ? t('To {account}', { account: to }) : t('No account linked')
+    detail = `${ends}${received}`
   } else {
     // A transaction saved without a note is titled after its category; don't say it twice.
     const parts = tx.title === categoryMeta[tx.category].title ? [] : [categoryLabel(tx.category)]
@@ -280,16 +373,17 @@ function TransactionRow({ tx, onEdit }: { tx: Transaction; onEdit: () => void })
   }
   if (tx.note) detail = detail ? `${detail} · ${tx.note}` : tx.note
 
-  const { text, tone } = signedDisplay(tx, money(displayAmount(data, tx), dc))
+  const { text, tone } = signedDisplay(data, tx, money(displayAmount(data, tx), dc))
 
   // The whole row opens the editor (Delete lives there), so the name gets the row's full width.
   return (
     <button type="button" className="list-row row-button" onClick={onEdit}>
       <CategoryBadge category={tx.category} size={38} />
       <span className="row-main row-grid">
-        <span className="row-title truncate" style={{ gridArea: 'title' }}>{transactionTitle(tx)}</span>
+        <span className="row-title clamp-2" style={{ gridArea: 'title' }}>{transactionTitle(tx)}</span>
         <span className={`row-value num ${tone}`} style={{ gridArea: 'value' }}>{text}</span>
-        <span className="row-detail truncate" style={{ gridArea: 'detail' }}>{detail}</span>
+        {/* Two lines before it is cut, so both ends of a transfer can be read without opening it. */}
+        <span className="row-detail clamp-2" style={{ gridArea: 'detail' }}>{detail}</span>
         {tx.currency !== dc && <span className="row-detail num row-foreign" style={{ gridArea: 'foreign' }}>{money(tx.amount, tx.currency)}</span>}
       </span>
     </button>
@@ -344,8 +438,14 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
   const [init] = useState(() => initialState(
     editing, accounts,
     frequentCategories(data.transactions, 'expense', expenseCategories, 1)[0] ?? 'groceries',
-    frequentAccounts(data.transactions, accounts.filter((a) => a.kind === 'regular').map((a) => a.id))[0] ?? '',
+    frequentAccounts(data.transactions, accounts.filter(isEveryday).map((a) => a.id))[0] ?? '',
   ))
+  // Opening an existing entry on a phone shouldn't raise the keyboard; a new one starts in the amount.
+  const [touch] = useState(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+  const form = useRef<HTMLDivElement>(null)
+  /** Adding several in a row: the sheet stays open after each one and keeps the category, account and date. */
+  const [keepAdding, setKeepAdding] = useState(false)
+  const [added, setAdded] = useState<{ count: number; last: string } | null>(null)
   /** The day is picked; the time of day comes from the original entry, or from the moment the sheet opened. */
   const [timeSource] = useState(() => (editing ? parseISO(editing.date) : new Date()))
 
@@ -374,7 +474,7 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
   // Only plain transfers count: loans and debt payments also have two ends, but they aren't moves between your own accounts.
   const transfers = useMemo(() => data.transactions.filter((x) => x.kind === 'transfer' && x.category === 'transfer'), [data.transactions])
   // Accounts never used as an end fill in regular-first, so a debt doesn't take a top spot just by sorting first.
-  const endOrder = useMemo(() => [...accounts.filter((a) => a.kind === 'regular'), ...accounts.filter((a) => a.kind !== 'regular')].map((a) => a.id), [accounts])
+  const endOrder = useMemo(() => [...accounts.filter(isEveryday), ...accounts.filter((a) => !isEveryday(a))].map((a) => a.id), [accounts])
   const rankedFrom = useMemo(() => frequentAccounts(transfers, endOrder, ['fromAccountID']), [transfers, endOrder])
   const rankedTo = useMemo(() => frequentAccounts(transfers, endOrder, ['toAccountID']), [transfers, endOrder])
   const swapEnds = () => {
@@ -389,7 +489,11 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
   const [accountID, setAccountID] = useState(init.accountID)
   const [fromAccountID, setFromAccountID] = useState(init.fromAccountID)
   const [toAccountID, setToAccountID] = useState(init.toAccountID)
-  const [debtAccountID, setDebtAccountID] = useState(init.debtAccountID)
+  // With a single debt there is nothing to choose: a new payment goes toward it.
+  const onlyDebtID = () => { const debts = accounts.filter((a) => a.kind === 'debt' && !a.closed); return debts.length === 1 ? debts[0].id : '' }
+  const [debtAccountID, setDebtAccountID] = useState(() => (
+    !editing && init.kind === 'expense' && init.category === 'debtPayment' ? onlyDebtID() : init.debtAccountID
+  ))
   const [newFromName, setNewFromName] = useState('')
   const [newToName, setNewToName] = useState('')
   const [newDebtName, setNewDebtName] = useState('')
@@ -397,8 +501,11 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
   const [staleDebt, setStaleDebt] = useState(() => editing !== null && (isDebtPayment(editing) || isLoanReceived(editing)) && init.debtAccountID === '')
 
   const find = (id: string) => (id && id !== NEW ? accounts.find((a) => a.id === id) : undefined)
-  const debtAccounts = accounts.filter((a) => a.kind === 'debt')
-  const regularAccounts = accounts.filter((a) => a.kind === 'regular')
+  // Closed accounts stay out of the lists unless this entry already uses one.
+  const debtAccounts = accounts.filter((a) => a.kind === 'debt' && (!a.closed || a.id === debtAccountID))
+  // Spending and income happen in your own accounts, not in money other people are holding.
+  const regularAccounts = accounts.filter(isEveryday)
+  const transferAccounts = accounts.filter((a) => !a.closed || a.id === fromAccountID || a.id === toAccountID)
 
   const isDebtPaymentEntry = kind === 'expense' && category === 'debtPayment'
   const isLoanEntry = kind === 'income' && category === 'loanReceived'
@@ -434,7 +541,7 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
   }
   const changeCategory = (next: Category) => {
     setCategory(next)
-    setDebtAccountID('')
+    setDebtAccountID(kind === 'expense' && next === 'debtPayment' ? onlyDebtID() : '')
     setNewDebtName('')
     setStaleDebt(false)
   }
@@ -479,7 +586,43 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
     return true
   })()
 
-  const save = () => {
+  // Why Add can't go through yet, said when it is pressed early: a greyed-out button explains nothing.
+  const whyNot = (() => {
+    if (!isValidAmount(amount)) return amountErr ?? t('Enter an amount.')
+    if (kind === 'transfer') {
+      if (resolvedFrom === '' || resolvedTo === '') return t('Choose where the money goes from and to.')
+      if (sameEndpoints) return t('Choose two different accounts.')
+      return receivedErr
+    }
+    if (needsRealAccount && (!chosenAccount || chosenAccount.kind !== 'regular')) return accountError ?? t('Choose an account.')
+    if (isDebtPaymentEntry && !chosenDebt) return debtError ?? t('Choose the debt this pays to continue.')
+    if (isLoanEntry && !canSave) return debtError ?? (debtAccountID === NEW ? t('Name the new debt.') : t('Choose where this money was borrowed from to continue.'))
+    return undefined
+  })()
+
+  // The entries made over and over, ready to fill the form in one tap.
+  const repeats = useMemo(() => (editing ? [] : frequentEntries(data, 3, now)), [editing, data, now])
+  const applyRepeat = (e: EntryTemplate) => {
+    setKind(e.kind)
+    setCategory(e.category)
+    setAmount(e.amount)
+    setAmountText(String(e.amount))
+    setCurrency(e.currency)
+    setAccountID(e.accountID ?? '')
+    setTitle(e.title === categoryMeta[e.category].title ? '' : e.title)
+    setDebtAccountID('')
+    setNewDebtName('')
+    setStaleDebt(false)
+  }
+  /** The same entry again, dated now. */
+  const repeatToday = () => {
+    if (!editing) return
+    const { id: _id, importID: _importID, ...copy } = editing
+    addTransaction({ ...copy, date: toISO(new Date()) })
+    onClose()
+  }
+
+  const save = (): void | false => {
     if (!isValidAmount(amount)) return
     let storedKind: TransactionKind = kind
     let storedCategory: Category = kind === 'transfer' ? 'transfer' : category
@@ -525,15 +668,27 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
         ? { toAmount: receivedEdited && received != null ? received : suggestedReceived, toCurrency: to.currency }
         : {}),
     }
-    if (editing) updateTransaction(transaction)
-    else addTransaction(transaction)
+    if (editing) { updateTransaction(transaction); return }
+    addTransaction(transaction)
+    if (!keepAdding) return
+    // Ready for the next one: the amount and note clear, everything else stays as it was.
+    setAdded((p) => ({ count: (p?.count ?? 0) + 1, last: `${transactionTitle(transaction)}, ${money(amount, currency)}` }))
+    setAmount(null)
+    setAmountText('')
+    setTitle('')
+    setReceived(null)
+    setReceivedEdited(false)
+    const amountField = form.current?.querySelector<HTMLInputElement>('input[inputmode="decimal"]')
+    amountField?.focus()
+    amountField?.scrollIntoView({ block: 'center' })
+    return false
   }
 
   const accountOptions = (() => {
     const list = [...regularAccounts]
-    // Keep an existing non-regular link visible rather than silently dropping it.
+    // Keep an existing link to another kind of account visible rather than silently dropping it.
     const current = find(accountID)
-    if (current && current.kind !== 'regular' && !needsRealAccount) list.push(current)
+    if (current && !list.includes(current) && !needsRealAccount) list.push(current)
     return list
   })()
 
@@ -547,12 +702,30 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
   const remaining = chosenDebt ? Math.abs(Math.min(0, balanceOf(data, chosenDebt))) : 0
 
   return (
-    <Sheet open={open} title={editing ? t('Edit transaction') : t('New transaction')} saveTitle={editing ? t('Save') : t('Add')} canSave={canSave} onSave={save} onClose={onClose}>
+    <Sheet open={open} title={editing ? t('Edit transaction') : t('New transaction')} saveTitle={editing ? t('Save') : t('Add')} canSave={canSave} whyNot={whyNot}
+      onSave={save} onClose={onClose} autoFocus={!editing || !touch} cancelTitle={added ? t('Done') : undefined}
+      status={added ? t('Added {entry}. Enter the next one.', { entry: added.last }) : undefined}>
+      {repeats.length > 0 && (
+        <div className="field">
+          <span className="field-label" id="repeat-label">{t('Repeat')}</span>
+          <div className="quick-row" role="group" aria-labelledby="repeat-label">
+            {repeats.map((e) => (
+              <button key={[e.kind, e.category, e.amount, e.currency, e.accountID, e.title].join('|')} type="button" className="quick-chip" onClick={() => applyRepeat(e)}>
+                <CategoryBadge category={e.category} size={32} />
+                <span className="quick-chip-text">
+                  <span className="truncate">{transactionTitle(e)}</span>
+                  <span className="num">{money(e.amount, e.currency)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <Field label={t('Amount')} error={amountErr}>
         {(id, describedBy) => (
-          <div className="input-row">
+          <div className="input-row" ref={form}>
             <AmountInput id={id} value={amount} onChange={setAmount} onInput={(e) => setAmountText(e.currentTarget.value)}
-              aria-describedby={describedBy} aria-invalid={amountErr ? true : undefined} />
+              aria-describedby={describedBy} aria-invalid={amountErr ? true : undefined} data-required-empty={amount === null ? '' : undefined} />
             <CurrencySelect value={currency} onChange={setCurrency} ariaLabel={t('Currency')} />
           </div>
         )}
@@ -566,12 +739,12 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
       {kind === 'transfer' ? (
         <>
           <EndpointPicker label={t('From account')} nameLabel={t('From account name')} value={fromAccountID} onChange={pickFrom}
-            newName={newFromName} onNewName={setNewFromName} accounts={accounts} ranked={rankedFrom} />
+            newName={newFromName} onNewName={setNewFromName} accounts={transferAccounts} ranked={rankedFrom} />
           <div className="swap-row">
             <Button variant="ghost" icon="arrow-up-down" onClick={swapEnds} disabled={!fromAccountID && !toAccountID}>{t('Swap')}</Button>
           </div>
           <EndpointPicker label={t('To account')} nameLabel={t('To account name')} value={toAccountID} onChange={setToAccountID}
-            newName={newToName} onNewName={setNewToName} accounts={accounts} ranked={rankedTo}
+            newName={newToName} onNewName={setNewToName} accounts={transferAccounts} ranked={rankedTo}
             exclude={fromAccountID && fromAccountID !== NEW ? fromAccountID : undefined}
             error={sameEndpoints ? t('Choose two different accounts.') : undefined} />
           {crossCurrency && (
@@ -596,7 +769,7 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
           </div>
 
           {isDebtPaymentEntry && (
-            <Field label={t('Pay toward')} error={debtError}>
+            <Field label={t('Pay toward')} error={debtError} hint={!chosenDebt && !debtError ? t('Choose the debt this pays to continue.') : undefined}>
               {(id, describedBy) => (
                 <div className="stack-tight">
                   <Select id={id} value={debtAccountID} onChange={(e) => setDebtAccountID(e.target.value)} aria-describedby={describedBy}>
@@ -618,7 +791,8 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
 
           {isLoanEntry && (
             <>
-              <Field label={t('From debt')} error={debtAccountID === NEW ? undefined : debtError}>
+              <Field label={t('From debt')} error={debtAccountID === NEW ? undefined : debtError}
+                hint={debtAccountID === '' && !debtError ? t('Choose where this money was borrowed from to continue.') : undefined}>
                 {(id, describedBy) => (
                   <Select id={id} value={debtAccountID} onChange={(e) => setDebtAccountID(e.target.value)} aria-describedby={describedBy}>
                     <option value="">{t('Choose debt…')}</option>
@@ -661,8 +835,15 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
         {(id) => <TextInput id={id} value={title} placeholder={t('Optional')} autoComplete="off" onChange={(e) => setTitle(e.target.value)} />}
       </Field>
 
-      {onDelete && (
-        <Button variant="danger" icon="trash" onClick={onDelete} style={{ alignSelf: 'flex-start' }}>{t('Delete transaction')}</Button>
+      {!editing && (
+        <Switch checked={keepAdding} onChange={setKeepAdding} label={t('Add another after this one')} />
+      )}
+
+      {editing && (
+        <div className="sheet-actions">
+          <Button icon="repeat" onClick={repeatToday}>{t('Repeat today')}</Button>
+          {onDelete && <Button variant="danger" icon="trash" onClick={onDelete}>{t('Delete transaction')}</Button>}
+        </div>
       )}
 
       {/* Older and imported entries can carry extra details; keep them editable rather than hidden. */}

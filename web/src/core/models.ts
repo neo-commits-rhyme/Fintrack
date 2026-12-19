@@ -19,6 +19,24 @@ export interface Account {
   color?: Tint
   /** Position the user dragged it to; accounts without one follow, by name. */
   order?: number
+  /** Money lent to someone ("Dad owes me"): a regular account whose balance is what they still owe you. */
+  lent?: boolean
+  /** Debts: the agreed monthly payment, in the account's currency. */
+  monthlyPayment?: number
+  /** Debts: the day of the month the payment is due (1–31). */
+  dueDay?: number
+  /** Settled and put away: hidden from pickers, kept so its transactions stay linked. */
+  closed?: boolean
+}
+
+/** Money someone owes you. */
+export function isLent(a: Account): boolean {
+  return a.kind === 'regular' && a.lent === true
+}
+
+/** An account you spend from and get paid into: regular, not a loan to someone, not closed. */
+export function isEveryday(a: Account): boolean {
+  return a.kind === 'regular' && !a.lent && !a.closed
 }
 
 /** Colours an account can wear, in picker order. */
@@ -67,6 +85,8 @@ export interface Goal {
   currency: CurrencyCode
   /** ISO date string, or absent. */
   deadline?: string
+  /** When set, progress follows this account's balance instead of `saved` (which keeps the last known value). */
+  accountID?: string
 }
 
 export const goalIcons = ['star', 'laptop', 'plane', 'house', 'car', 'graduation-cap', 'heart', 'shield', 'gift', 'camera'] as const
@@ -91,7 +111,7 @@ export function signedAmount(t: Transaction): number {
   }
 }
 
-/** Debt payments are transfers under the hood but the user counts them as spending. */
+/** Debt payments are transfers under the hood. Whether one counts as spending depends on the debt: see `spendingAmount`. */
 export function isDebtPayment(t: Transaction): boolean {
   return t.kind === 'transfer' && t.category === 'debtPayment'
 }
@@ -101,7 +121,7 @@ export function isLoanReceived(t: Transaction): boolean {
   return t.kind === 'transfer' && t.category === 'loanReceived'
 }
 
-/** Whether a transaction counts toward spending stats and budgets. */
+/** Whether a transaction is money going out for good (an expense or a debt payment). How much of it counts as spending: `spendingAmount`. */
 export function isSpending(t: Transaction): boolean {
   return t.kind === 'expense' || isDebtPayment(t)
 }

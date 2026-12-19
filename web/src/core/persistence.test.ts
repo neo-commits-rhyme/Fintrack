@@ -131,6 +131,14 @@ describe('serializeAppData JSON shape (PersistenceTests.jsonShape)', () => {
     expect(r.transactions.map((t) => t.date)).toEqual(['2026-11-01T09:00:00Z', '2026-11-01T09:00:00Z'])
     expect(r.goals[0].deadline).toBe('2026-12-01T00:00:00Z')
   })
+
+  it('keeps a goal\'s link to the account it follows', () => {
+    const d = emptyData()
+    d.goals.push({ id: newID(), name: 'g', icon: 'star', target: 10, saved: 4, currency: 'UZS', accountID: 'ACC-1' })
+    const back = parseAppData(JSON.parse(serializeAppData(d)))
+    expect(back.goals[0].accountID).toBe('ACC-1')
+    expect('accountID' in parseAppData({ transactions: [], goals: [{ name: 'g', target: 1, currency: 'USD', accountID: 7 }] }).goals[0]).toBe(false)
+  })
 })
 
 // ---- legacy layouts ---------------------------------------------------------------------------
@@ -447,5 +455,38 @@ describe('account colour and order', () => {
     const [a] = load([{ ...base, color: 'chartreuse', order: 'first' }])
     expect(a.color).toBeUndefined()
     expect(a.order).toBeUndefined()
+  })
+})
+
+describe('lent accounts, loan plans and closed accounts', () => {
+  const base = { name: 'Card', currency: 'UZS', openingBalance: 0 }
+  const load = (accounts: unknown[]) => parseAppData({ transactions: [], budgets: [], goals: [], accounts, displayCurrency: 'UZS' }).accounts
+
+  it('keeps the flags and the loan plan through a save and load', () => {
+    const before = load([
+      { ...base, name: 'Dad', lent: true, includeInTotal: false },
+      { ...base, name: 'Loan', kind: 'debt', openingBalance: -500, monthlyPayment: 100, dueDay: 25 },
+      { ...base, name: 'Old', closed: true },
+    ])
+    const after = parseAppData(JSON.parse(serializeAppData({ ...emptyData(), accounts: before }))).accounts
+    const byName = (n: string) => after.find((a) => a.name === n)!
+    expect(byName('Dad')).toMatchObject({ kind: 'regular', lent: true })
+    expect(byName('Loan')).toMatchObject({ kind: 'debt', monthlyPayment: 100, dueDay: 25 })
+    expect(byName('Old').closed).toBe(true)
+    expect(byName('Dad').closed).toBeUndefined()
+  })
+
+  it('drops values that make no sense', () => {
+    const [debt, plain] = load([
+      { ...base, name: 'Loan', kind: 'debt', lent: true, monthlyPayment: -5, dueDay: 40 },
+      { ...base, name: 'Plain', lent: 'yes', monthlyPayment: 'lots', dueDay: 2.5, closed: 1 },
+    ])
+    expect(debt.lent).toBeUndefined()
+    expect(debt.monthlyPayment).toBeUndefined()
+    expect(debt.dueDay).toBeUndefined()
+    expect(plain.lent).toBeUndefined()
+    expect(plain.monthlyPayment).toBeUndefined()
+    expect(plain.dueDay).toBeUndefined()
+    expect(plain.closed).toBeUndefined()
   })
 })

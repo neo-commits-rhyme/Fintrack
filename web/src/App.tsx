@@ -27,7 +27,8 @@ const navSections = sections.filter((s) => s.id !== 'settings' && s.id !== 'conv
 const settingsSection = sections.find((s) => s.id === 'settings')!
 
 function sectionFromHash(): Section {
-  const h = location.hash.replace('#/', '').replace('#', '') as Section
+  // Anything after "?" belongs to the screen (Monitoring's account filter), not to the route.
+  const h = location.hash.replace('#/', '').replace('#', '').split('?')[0] as Section
   return sections.some((s) => s.id === h) ? h : 'dashboard'
 }
 
@@ -136,14 +137,16 @@ function Shell() {
         )}
         <Screen section={section} />
       </main>
-      {/* Phones: one big button to add a transaction. Screens open from the Dashboard. */}
-      <div className="add-dock">
-        <button type="button" className="add-dock-btn" aria-label={t('Add transaction')} aria-keyshortcuts="Meta+N"
-          onClick={() => store.requestNewTransaction(true)}>
-          <Icon name="plus" size={26} strokeWidth={2.25} />
-        </button>
-      </div>
-      {adder.key > 0 && <TransactionEditorSheet key={adder.key} open={adder.open} editing={null} onClose={adder.hide} />}
+      {/* Phones: one big button to add a transaction. Screens open from the Dashboard. Not on the screens that have nothing to do with entries. */}
+      {section !== 'settings' && section !== 'converter' && (
+        <div className="add-dock">
+          <button type="button" className="add-dock-btn" aria-label={t('Add transaction')} aria-keyshortcuts="Meta+N"
+            onClick={() => store.requestNewTransaction(true)}>
+            <Icon name="plus" size={26} strokeWidth={2.25} />
+          </button>
+        </div>
+      )}
+      {adder.key > 0 && <TransactionEditorSheet key={`adder-${adder.key}`} open={adder.open} editing={null} onClose={adder.hide} />}
     </div>
   )
 }

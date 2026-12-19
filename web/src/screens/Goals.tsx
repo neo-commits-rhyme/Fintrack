@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useStore } from '../state/store'
 import {
-  addMonths, convert, daysBetween, fromDateInputValue, goalFraction, goalIcons, goalIsComplete, goalRemaining, money,
+  addMonths, balanceOf, convert, daysBetween, findAccount, fromDateInputValue, goalFraction, goalIcons, goalIsComplete, goalRemaining, isEveryday, liveGoal, money,
   monthsBetween, parseISO, startOfDay, toDateInputValue, toISO, type CurrencyCode, type Goal,
 } from '../core'
 import {
-  Button, Card, ConfirmDialog, CurrencySelect, EmptyState, Field, Icon, IconPicker, Menu, Page, Ring, Sheet, SheetSection,
+  Button, Card, ConfirmDialog, CurrencySelect, EmptyState, Field, Icon, IconPicker, Menu, Page, Ring, Select, Sheet, SheetSection,
   Switch, TextInput, iconName,
 } from '../ui'
 import { AmountField, isValidAmount } from './Budgets'
@@ -45,6 +45,9 @@ export function GoalsScreen() {
 
   const openEditor = (goal: Goal | null) => setEditor((e) => ({ open: true, goal, n: e.n + 1 }))
   const openFunding = (goal: Goal) => setFunding((f) => ({ open: true, goal, n: f.n + 1 }))
+  // Cards show progress as of now (a linked goal follows its account); the sheets get the stored goal.
+  const stored = (id: string) => data.goals.find((g) => g.id === id) ?? null
+  const goals = sortedGoals(data.goals.map((g) => liveGoal(data, g)))
 
   return (
     <Page
@@ -61,12 +64,12 @@ export function GoalsScreen() {
         </Card>
       ) : (
         <div className="grid grid-auto-320">
-          {sortedGoals(data.goals).map((g) => (
+          {goals.map((g) => (
             <GoalCard
               key={g.id}
               goal={g}
               onAddFunds={() => openFunding(g)}
-              onEdit={() => openEditor(g)}
+              onEdit={() => openEditor(stored(g.id))}
               onDelete={() => setDeleting({ open: true, goal: g })}
             />
           ))}
@@ -97,8 +100,10 @@ export function GoalsScreen() {
 // ---------- Goal card ----------
 
 function GoalCard({ goal, onAddFunds, onEdit, onDelete }: { goal: Goal; onAddFunds: () => void; onEdit: () => void; onDelete: () => void }) {
-  const { now } = useStore()
+  const { data, now } = useStore()
   const complete = goalIsComplete(goal)
+  // Progress read from an account can't be topped up by hand; say where it comes from instead.
+  const linked = findAccount(data, goal.accountID)
   const deadline = !complete && goal.deadline ? deadlineInfo(goal.deadline, now) : null
 
   return (
@@ -110,7 +115,17 @@ function GoalCard({ goal, onAddFunds, onEdit, onDelete }: { goal: Goal; onAddFun
             <span className="muted" style={{ display: 'inline-flex', flex: 'none' }}>
               <Icon name={iconName(goal.icon)} size={15} strokeWidth={2} />
             </span>
-            <h2 className="truncate" style={{ fontSize: 'var(--text-body)' }}>{goal.name}</h2>
+            <h2 className="clamp-2 grow" style={{ fontSize: 'var(--text-body)', lineHeight: 1.25 }}>{goal.name}</h2>
+            <div style={{ flex: 'none', marginBlock: -8, marginInlineEnd: -6 }}>
+              <Menu
+                size="sm"
+                label={t('Options for {name}', { name: goal.name })}
+                items={[
+                  { label: t('Edit goal'), icon: 'pencil', onSelect: onEdit },
+                  { label: t('Delete goal…'), icon: 'trash', danger: true, onSelect: onDelete },
+                ]}
+              />
+            </div>
           </div>
           <div className="stat-number" style={{ overflowWrap: 'anywhere' }}>{money(goal.saved, goal.currency)}</div>
           <span className="micro muted num">
@@ -132,19 +147,13 @@ function GoalCard({ goal, onAddFunds, onEdit, onDelete }: { goal: Goal; onAddFun
       </div>
 
       {/* Footer pinned to the bottom so cards in a row line up regardless of chips or wrapping. */}
-      <div className="row" style={{ justifyContent: 'space-between', marginBlockStart: 'auto' }}>
-        {!complete && <Button size="sm" onClick={onAddFunds}>{t('Add funds')}</Button>}
-        <div style={{ marginInlineStart: 'auto' }}>
-          <Menu
-            size="sm"
-            label={t('Options for {name}', { name: goal.name })}
-            items={[
-              { label: t('Edit goal'), icon: 'pencil', onSelect: onEdit },
-              { label: t('Delete goal…'), icon: 'trash', danger: true, onSelect: onDelete },
-            ]}
-          />
+      {(linked || !complete) && (
+        <div className="row" style={{ marginBlockStart: 'auto' }}>
+          {linked
+            ? <span className="micro muted truncate">{t('Follows {account}', { account: linked.name })}</span>
+            : <Button size="sm" onClick={onAddFunds}>{t('Add funds')}</Button>}
         </div>
-      </div>
+      )}
     </Card>
   )
 }
@@ -196,6 +205,11 @@ function GoalEditorSheet({ open, goal, onClose }: { open: boolean; goal: Goal | 
   const [target, setTarget] = useState<number | null>(goal?.target ?? null)
   const [saved, setSaved] = useState<number | null>(goal?.saved ?? null)
   const [currency, setCurrency] = useState<CurrencyCode>(goal?.currency ?? data.displayCurrency)
+  // '' = progress entered by hand; otherwise the account whose balance is the progress.
+  const [accountID, setAccountID] = useState(() => (findAccount(data, goal?.accountID) ? goal?.accountID ?? '' : ''))
+  const savingsAccounts = data.accounts.filter((a) => isEveryday(a) || a.id === accountID)
+  const linked = findAccount(data, accountID)
+  const linkedSaved = linked ? Math.max(0, convert(data.rates, balanceOf(data, linked), linked.currency, currency)) : null
   const [hasDeadline, setHasDeadline] = useState(goal?.deadline != null)
   const [dateText, setDateText] = useState(originalDeadline ?? toDateInputValue(addMonths(today, 3)))
 
@@ -206,7 +220,7 @@ function GoalEditorSheet({ open, goal, onClose }: { open: boolean; goal: Goal | 
     : !date ? t('Pick a date.')
     : date < today && dateText !== originalDeadline ? t('Pick today or a later date.')
     : undefined
-  const savedOK = goal == null || saved === null || isValidAmount(saved, true)
+  const savedOK = goal == null || linked !== undefined || saved === null || isValidAmount(saved, true)
   const canSave = trimmed !== '' && isValidAmount(target) && savedOK && !dateError
 
   const changeCurrency = (next: CurrencyCode) => {
@@ -225,13 +239,16 @@ function GoalEditorSheet({ open, goal, onClose }: { open: boolean; goal: Goal | 
       name: trimmed,
       icon,
       target,
-      saved: Math.max(0, saved ?? goal?.saved ?? 0),
+      // A linked goal also stores where it stood, for the Mac app and in case the account is deleted.
+      saved: linkedSaved ?? Math.max(0, saved ?? goal?.saved ?? 0),
       currency,
     }
+    if (linked) next.accountID = linked.id
     if (hasDeadline && date) next.deadline = toISO(startOfDay(date))
     if (goal) {
       const updated: Goal = { ...goal, ...next }
       if (!next.deadline) delete updated.deadline
+      if (!next.accountID) delete updated.accountID
       updateGoal(updated)
     } else {
       addGoal(next)
@@ -254,11 +271,32 @@ function GoalEditorSheet({ open, goal, onClose }: { open: boolean; goal: Goal | 
 
       <SheetSection>
         <AmountField label={t('Target')} value={target} onChange={setTarget} placeholder={t('Amount to save')} />
-        {goal && <AmountField label={t('Saved so far')} value={saved} onChange={setSaved} allowZero />}
         <Field label={t('Currency')}>
           {(id) => <CurrencySelect id={id} value={currency} onChange={changeCurrency} />}
         </Field>
       </SheetSection>
+
+      {(savingsAccounts.length > 0 || goal) && <SheetSection>
+        {savingsAccounts.length > 0 && (
+          <Field label={t('Progress')}
+            hint={linkedSaved !== null
+              ? t('Saved so far is this account’s balance: {amount}.', { amount: money(linkedSaved, currency) })
+              : t('Pick the account you save in and the goal keeps itself up to date.')}>
+            {(id, describedBy) => (
+              <Select id={id} value={linked ? accountID : ''} aria-describedby={describedBy} onChange={(e) => {
+                const next = findAccount(data, e.target.value)
+                setAccountID(next?.id ?? '')
+                // A new goal for an account is normally counted in that account's currency.
+                if (next && !goal && target === null) setCurrency(next.currency)
+              }}>
+                <option value="">{t('I’ll enter it myself')}</option>
+                {savingsAccounts.map((a) => <option key={a.id} value={a.id}>{t('Follow {account}', { account: a.name })}</option>)}
+              </Select>
+            )}
+          </Field>
+        )}
+        {goal && !linked && <AmountField label={t('Saved so far')} value={saved} onChange={setSaved} allowZero />}
+      </SheetSection>}
 
       <SheetSection>
         <Switch checked={hasDeadline} onChange={setHasDeadline} label={t('Deadline')} />

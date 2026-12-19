@@ -1,6 +1,6 @@
 /** Turns the app's data into readable spreadsheet tables, in the interface language. The Mac app's Workbook.swift mirrors this. */
 import {
-  balanceOf, currencyMeta, categoryMeta, excelDay, inDisplay, isDebtPayment, parseISO, spentThisMonth, toDateInputValue,
+  balanceOf, currencyMeta, categoryMeta, excelDay, inDisplay, liveGoal, parseISO, spendingAmount, spentThisMonth, toDateInputValue,
   type AppData, type Cell, type CurrencyCode, type Sheet, type Transaction,
 } from '../core'
 import { t } from '../i18n'
@@ -12,10 +12,10 @@ function round(amount: number, currency: CurrencyCode): number {
   return Math.round(amount * scale) / scale
 }
 
-/** Debt payments are stored as transfers but the app counts them as spending, so the sheet calls them expenses too. */
-function kindLabel(tx: Transaction): string {
+/** Debt payments are stored as transfers; the sheet calls one an expense when the app counts it as spending. */
+function kindLabel(data: AppData, tx: Transaction): string {
   if (tx.kind === 'income') return t('Income')
-  return tx.kind === 'expense' || isDebtPayment(tx) ? t('Expense') : t('Transfer')
+  return spendingAmount(data, tx) > 0 ? t('Expense') : t('Transfer')
 }
 
 export function buildSheets(data: AppData, now = new Date()): Sheet[] {
@@ -29,7 +29,7 @@ export function buildSheets(data: AppData, now = new Date()): Sheet[] {
         t('Account'), t('To account'), t('Amount received'), t('Received in'), t('Details')],
       widths: [12, 12, 20, 30, 16, 10, 18, 20, 20, 18, 20, 30],
       rows: transactions.map((tx): Cell[] => [
-        parseISO(tx.date), kindLabel(tx), categoryLabel(tx.category),
+        parseISO(tx.date), kindLabel(data, tx), categoryLabel(tx.category),
         tx.title === categoryMeta[tx.category].title ? null : tx.title,
         tx.amount, tx.currency, round(inDisplay(data, tx.amount, tx.currency), dc),
         tx.kind === 'transfer' ? accountName(tx.fromAccountID, tx.fromAccount) : accountName(tx.accountID),
@@ -43,7 +43,7 @@ export function buildSheets(data: AppData, now = new Date()): Sheet[] {
       widths: [24, 14, 18, 10, 18, 18],
       rows: data.accounts.map((a): Cell[] => {
         const balance = balanceOf(data, a)
-        return [a.name, a.kind === 'debt' ? t('Debt') : t('Regular'), round(balance, a.currency), a.currency,
+        return [a.name, a.kind === 'debt' ? t('Debt') : a.lent ? t('Lent') : t('Regular'), round(balance, a.currency), a.currency,
           round(inDisplay(data, balance, a.currency), dc), a.includeInTotal ? t('Yes') : t('No')]
       }),
     },
@@ -57,7 +57,7 @@ export function buildSheets(data: AppData, now = new Date()): Sheet[] {
       name: t('Goals'),
       header: [t('Name'), t('Target'), t('Saved so far'), t('Currency'), t('Deadline')],
       widths: [28, 18, 18, 10, 14],
-      rows: data.goals.map((g): Cell[] => [g.name, g.target, round(g.saved, g.currency), g.currency, g.deadline ? parseISO(g.deadline) : null]),
+      rows: data.goals.map((g) => liveGoal(data, g)).map((g): Cell[] => [g.name, g.target, round(g.saved, g.currency), g.currency, g.deadline ? parseISO(g.deadline) : null]),
     },
   ]
 }

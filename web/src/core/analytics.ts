@@ -1,9 +1,9 @@
 import { convert, type CurrencyCode } from './currency'
 import { expenseCategories, incomeCategories, type Category } from './category'
 import {
-  isLoanReceived, isSpending, signedAmount, type Account, type AppData, type Budget, type Transaction,
+  isDebtPayment, isLoanReceived, isSpending, signedAmount, type Account, type AppData, type Budget, type Goal, type Transaction,
 } from './models'
-import { addDays, isSameDay, isSameMonth, parseISO, startOfDay } from './dates'
+import { addDays, daysBetween, isSameDay, isSameMonth, parseISO, startOfDay, startOfMonth } from './dates'
 
 export interface DailyAmount { date: Date; amount: number }
 export interface BudgetStatus { spent: number; limit: number; remaining: number; fraction: number; isOver: boolean }
@@ -35,6 +35,89 @@ export function balanceOf(data: AppData, account: Account): number {
     }
   }
   return total
+}
+
+/**
+ * The opening balance that makes an account show `current` today, given the transactions already linked to it.
+ * Editing an account asks for the balance the user sees in their bank, not the one from the day it was added.
+ */
+export function openingBalanceFor(data: AppData, account: Account, current: number, currency: CurrencyCode = account.currency): number {
+  const activity = balanceOf(data, { ...account, currency, openingBalance: 0 })
+  return current - activity
+}
+
+export interface AccountsOverview {
+  /** Every regular account you hold yourself, counted in the total or not. */
+  assets: number
+  /** What other people owe you (lent accounts). */
+  lent: number
+  /** Every debt account, as a positive amount owed. */
+  debts: number
+  net: number
+  counted: number
+  total: number
+}
+
+/** What the user has and owes across every account, in the display currency. */
+export function accountsOverview(data: AppData): AccountsOverview {
+  let assets = 0
+  let lent = 0
+  let debts = 0
+  for (const a of data.accounts) {
+    const value = inDisplay(data, balanceOf(data, a), a.currency)
+    if (a.kind === 'debt') debts -= value
+    else if (a.lent) lent += value
+    else assets += value
+  }
+  const open = data.accounts.filter((a) => !a.closed)
+  return { assets, lent, debts, net: assets + lent - debts, counted: open.filter((a) => a.includeInTotal).length, total: open.length }
+}
+
+export interface DebtProgress { borrowed: number; remaining: number; paid: number; fraction: number }
+
+/** How far a debt is paid down, in its own currency: everything ever borrowed on it against what is still owed. */
+export function debtProgress(data: AppData, account: Account): DebtProgress {
+  let borrowed = Math.max(0, -account.openingBalance)
+  for (const t of data.transactions) {
+    if (t.kind === 'transfer' && t.fromAccountID === account.id) borrowed += convert(data.rates, t.amount, t.currency, account.currency)
+  }
+  const remaining = Math.max(0, -balanceOf(data, account))
+  const paid = Math.max(0, borrowed - remaining)
+  return { borrowed, remaining, paid, fraction: borrowed > 0 ? Math.min(1, paid / borrowed) : 0 }
+}
+
+/**
+ * The next instalment on a debt that has a monthly payment and/or a due day: how much (never more than is owed;
+ * null when no monthly amount was set) and by when (null without a due day). Once this period's instalment is
+ * paid, it moves to the next month. Null when nothing is owed or no schedule was set.
+ */
+export function nextDebtPayment(data: AppData, account: Account, now = new Date()): { amount: number | null; date: Date | null } | null {
+  const remaining = Math.max(0, -balanceOf(data, account))
+  const monthly = account.monthlyPayment && account.monthlyPayment > 0 ? account.monthlyPayment : 0
+  const dueDay = account.dueDay
+  if (remaining <= 0 || (!monthly && !dueDay)) return null
+  const amount = monthly ? Math.min(monthly, remaining) : null
+  if (!dueDay) return { amount, date: null }
+  const today = startOfDay(now)
+  // The 31st in a 30-day month means its last day.
+  const onDay = (year: number, month: number) => new Date(year, month, Math.min(dueDay, new Date(year, month + 1, 0).getDate()))
+  let due = onDay(today.getFullYear(), today.getMonth())
+  if (due < today) due = onDay(today.getFullYear(), today.getMonth() + 1)
+  if (monthly) {
+    const previous = onDay(due.getFullYear(), due.getMonth() - 1)
+    const paid = data.transactions
+      .filter((t) => t.kind === 'transfer' && t.toAccountID === account.id && startOfDay(parseISO(t.date)) > previous)
+      .reduce((sum, t) => sum + convert(data.rates, t.amount, t.currency, account.currency), 0)
+    if (paid >= monthly - 0.005) due = onDay(due.getFullYear(), due.getMonth() + 1)
+  }
+  return { amount, date: due }
+}
+
+/** A goal with its progress as of now: a linked goal follows its account's balance, any other keeps what was entered. */
+export function liveGoal(data: AppData, goal: Goal): Goal {
+  const account = findAccount(data, goal.accountID)
+  if (!account) return goal
+  return { ...goal, saved: Math.max(0, convert(data.rates, balanceOf(data, account), account.currency, goal.currency)) }
 }
 
 /** Counted accounts' balances summed in the display currency. */
@@ -78,6 +161,68 @@ function inMonth(t: Transaction, now: Date): boolean {
   return isSameMonth(parseISO(t.date), now)
 }
 
+const debtShares = new WeakMap<AppData, Map<string, number>>()
+
+/**
+ * For every debt payment, the share (0…1) that counts as spending.
+ *
+ * Money borrowed inside the app arrives on an account, and what it buys is recorded as expenses. Paying that loan
+ * back is therefore not spending a second time: repayments are neutral until they cover what was borrowed from that
+ * debt. Anything beyond it (interest, or a debt that already existed when the account was added) is spending.
+ * Loans and payments without a debt account are matched with each other.
+ */
+function debtPaymentShares(data: AppData): Map<string, number> {
+  const cached = debtShares.get(data)
+  if (cached) return cached
+  const shares = new Map<string, number>()
+  const rows = data.transactions
+    .filter((t) => isDebtPayment(t) || isLoanReceived(t))
+    // Oldest first; a loan and a payment at the same moment settle in that order.
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : Number(isDebtPayment(a)) - Number(isDebtPayment(b))))
+  const borrowed = new Map<string, number>()
+  for (const t of rows) {
+    if (isLoanReceived(t)) {
+      const key = t.fromAccountID ?? ''
+      borrowed.set(key, (borrowed.get(key) ?? 0) + inDisplay(data, t.amount, t.currency))
+      continue
+    }
+    const key = t.toAccountID ?? ''
+    const paid = t.toAmount != null && t.toCurrency ? inDisplay(data, t.toAmount, t.toCurrency) : inDisplay(data, t.amount, t.currency)
+    const open = borrowed.get(key) ?? 0
+    const neutral = Math.min(paid, open)
+    borrowed.set(key, open - neutral)
+    const share = paid > 0 ? (paid - neutral) / paid : 1
+    shares.set(t.id, share < 1e-9 ? 0 : share)
+  }
+  debtShares.set(data, shares)
+  return shares
+}
+
+/** How much of a transaction counts as spending, in its own currency: expenses in full, debt payments per `debtPaymentShares`. */
+export function spendingAmount(data: AppData, t: Transaction): number {
+  if (t.kind === 'expense') return t.amount
+  if (isDebtPayment(t)) return t.amount * (debtPaymentShares(data).get(t.id) ?? 1)
+  return 0
+}
+
+/** This month's loan repayments that are not counted as spending (see `debtPaymentShares`), in the display currency. */
+export function monthDebtRepaid(data: AppData, now = new Date()): number {
+  return data.transactions
+    .filter((t) => isDebtPayment(t) && inMonth(t, now))
+    .reduce((s, t) => s + inDisplay(data, t.amount - spendingAmount(data, t), t.currency), 0)
+}
+
+/** Whether a transaction matches what the user typed: its text, the extra labels given (category, accounts), or its amount. */
+export function transactionMatches(tx: Transaction, query: string, labels: string[] = []): boolean {
+  const q = query.trim().toLocaleLowerCase()
+  if (!q) return true
+  if ([tx.title, tx.note, ...labels].some((s) => s.toLocaleLowerCase().includes(q))) return true
+  // "67000", "67 000" and "67,000" all find 67,000; typing more digits narrows it down.
+  const digits = q.replace(/[\s,\u00a0\u202f'’]/g, '')
+  if (!/^\d+(\.\d*)?$/.test(digits)) return false
+  return [tx.amount, tx.toAmount].some((a) => a != null && String(a).startsWith(digits))
+}
+
 export function monthIncome(data: AppData, now = new Date()): number {
   return data.transactions
     .filter((t) => t.kind === 'income' && inMonth(t, now))
@@ -87,14 +232,14 @@ export function monthIncome(data: AppData, now = new Date()): number {
 export function monthExpense(data: AppData, now = new Date()): number {
   return data.transactions
     .filter((t) => isSpending(t) && inMonth(t, now))
-    .reduce((s, t) => s + inDisplay(data, t.amount, t.currency), 0)
+    .reduce((s, t) => s + inDisplay(data, spendingAmount(data, t), t.currency), 0)
 }
 
 /** Current-month spending in one category, converted to `currency` (display currency by default). */
 export function spentThisMonth(data: AppData, category: Category, currency: CurrencyCode = data.displayCurrency, now = new Date()): number {
   return data.transactions
     .filter((t) => isSpending(t) && t.category === category && inMonth(t, now))
-    .reduce((s, t) => s + convert(data.rates, t.amount, t.currency, currency), 0)
+    .reduce((s, t) => s + convert(data.rates, spendingAmount(data, t), t.currency, currency), 0)
 }
 
 /** Current-month spending per category, highest first, in the display currency. */
@@ -102,7 +247,8 @@ export function monthSpendingByCategory(data: AppData, now = new Date()): { cate
   const totals = new Map<Category, number>()
   for (const t of data.transactions) {
     if (!isSpending(t) || !inMonth(t, now)) continue
-    totals.set(t.category, (totals.get(t.category) ?? 0) + inDisplay(data, t.amount, t.currency))
+    const amount = spendingAmount(data, t)
+    if (amount > 0) totals.set(t.category, (totals.get(t.category) ?? 0) + inDisplay(data, amount, t.currency))
   }
   return [...totals.entries()].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount)
 }
@@ -116,10 +262,84 @@ export function dailyExpenses(data: AppData, lastDays: number, now = new Date())
     const day = addDays(today, -offset)
     const amount = parsed
       .filter(({ d }) => isSameDay(d, day))
-      .reduce((s, { t }) => s + inDisplay(data, t.amount, t.currency), 0)
+      .reduce((s, { t }) => s + inDisplay(data, spendingAmount(data, t), t.currency), 0)
     series.push({ date: day, amount })
   }
   return series
+}
+
+/** How many days of spending history a chart should show: back to the first spending, between `min` and `max`. */
+export function spendingHistoryDays(data: AppData, now = new Date(), min = 7, max = 30): number {
+  let first: Date | null = null
+  for (const t of data.transactions) {
+    if (!isSpending(t)) continue
+    const d = parseISO(t.date)
+    if (!first || d < first) first = d
+  }
+  if (!first) return min
+  return Math.min(max, Math.max(min, daysBetween(first, now) + 1))
+}
+
+/**
+ * Where a chart's scale should stop when one value dwarfs the rest: the second-largest value, so the others
+ * stay readable and the giant is drawn cut off. Null when nothing stands out that far (more than 3× the next).
+ */
+export function outlierCap(values: number[]): number | null {
+  const sorted = values.filter((v) => v > 0).sort((a, b) => b - a)
+  if (sorted.length < 3) return null
+  return sorted[0] > 3 * sorted[1] ? sorted[1] : null
+}
+
+/** The calendar months that have transactions, newest first, each as its first day. */
+export function transactionMonths(transactions: Transaction[]): Date[] {
+  const seen = new Map<string, Date>()
+  for (const t of transactions) {
+    const m = startOfMonth(parseISO(t.date))
+    seen.set(`${m.getFullYear()}-${m.getMonth()}`, m)
+  }
+  return [...seen.values()].sort((a, b) => b.getTime() - a.getTime())
+}
+
+/** Whether a transaction touches an account: as its account, or as either end of a transfer, payment or loan. */
+export function involvesAccount(t: Transaction, accountID: string): boolean {
+  return t.accountID === accountID || t.fromAccountID === accountID || t.toAccountID === accountID
+}
+
+/** An entry the user keeps making: same kind, category, amount, account and note. */
+export interface EntryTemplate {
+  kind: 'income' | 'expense'
+  category: Category
+  amount: number
+  currency: CurrencyCode
+  accountID?: string
+  /** The note, or the category's stored name when the entry has none. */
+  title: string
+  count: number
+}
+
+/**
+ * The plain income and expense entries made at least twice in the last `days` days with the same category,
+ * amount, account and note: most repeated first, ties to the most recent. For one-tap repeats.
+ */
+export function frequentEntries(data: AppData, limit = 3, now = new Date(), days = 90): EntryTemplate[] {
+  const since = addDays(startOfDay(now), -days).getTime()
+  const usable = new Set(data.accounts.filter((a) => !a.closed).map((a) => a.id))
+  const groups = new Map<string, { entry: EntryTemplate; last: number }>()
+  for (const t of data.transactions) {
+    if (t.kind !== 'income' && t.kind !== 'expense') continue
+    const time = parseISO(t.date).getTime()
+    if (time < since) continue
+    const accountID = t.accountID && usable.has(t.accountID) ? t.accountID : undefined
+    const key = [t.kind, t.category, t.amount, t.currency, accountID ?? '', t.title].join('|')
+    const g = groups.get(key)
+    if (g) { g.entry.count += 1; g.last = Math.max(g.last, time) }
+    else groups.set(key, { entry: { kind: t.kind, category: t.category, amount: t.amount, currency: t.currency, accountID, title: t.title, count: 1 }, last: time })
+  }
+  return [...groups.values()]
+    .filter((g) => g.entry.count >= 2)
+    .sort((a, b) => b.entry.count - a.entry.count || b.last - a.last)
+    .slice(0, limit)
+    .map((g) => g.entry)
 }
 
 export function budgetStatus(data: AppData, budget: Budget, now = new Date()): BudgetStatus {
@@ -132,6 +352,12 @@ export function budgetStatus(data: AppData, budget: Budget, now = new Date()): B
     fraction: limit > 0 ? spent / limit : 0,
     isOver: spent > limit,
   }
+}
+
+/** This month's spending in categories that have no budget, highest first, in the display currency. */
+export function unbudgetedSpending(data: AppData, now = new Date()): { category: Category; amount: number }[] {
+  const budgeted = new Set(data.budgets.map((b) => b.category))
+  return monthSpendingByCategory(data, now).filter((row) => !budgeted.has(row.category) && row.amount > 0)
 }
 
 export function unbudgetedCategories(data: AppData): Category[] {

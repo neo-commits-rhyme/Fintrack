@@ -48,6 +48,10 @@ function parseAccount(v: unknown, fallbackCurrency: CurrencyCode): Account | nul
     includeInTotal: typeof v.includeInTotal === 'boolean' ? v.includeInTotal : true,
     ...(isTint(v.color) ? { color: v.color } : {}),
     ...(typeof v.order === 'number' && Number.isFinite(v.order) ? { order: v.order } : {}),
+    ...(v.kind !== 'debt' && v.lent === true ? { lent: true } : {}),
+    ...(typeof v.monthlyPayment === 'number' && Number.isFinite(v.monthlyPayment) && v.monthlyPayment > 0 ? { monthlyPayment: v.monthlyPayment } : {}),
+    ...(typeof v.dueDay === 'number' && Number.isInteger(v.dueDay) && v.dueDay >= 1 && v.dueDay <= 31 ? { dueDay: v.dueDay } : {}),
+    ...(v.closed === true ? { closed: true } : {}),
   }
 }
 
@@ -103,6 +107,7 @@ function parseGoal(v: unknown): Goal | null {
   }
   const deadline = normaliseDate(v.deadline)
   if (deadline) g.deadline = deadline
+  if (typeof v.accountID === 'string' && v.accountID) g.accountID = v.accountID
   return g
 }
 
