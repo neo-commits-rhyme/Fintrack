@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useStore, type Appearance } from '../state/store'
 import type { SyncStatus } from '../state/syncRunner'
 import {
@@ -6,7 +6,7 @@ import {
   type AppData, type CurrencyCode,
 } from '../core'
 import {
-  BrandMark, Button, Card, ConfirmDialog, Field, Icon, Page, Segmented, Select, iconName, toSFSymbol } from '../ui'
+  BrandMark, Button, Card, ConfirmDialog, Icon, Page, Segmented, Select, iconName, toSFSymbol } from '../ui'
 import { downloadFile, shareFile, XLSX_TYPE } from '../export/deliver'
 import { buildSheets, exportFileName, sheetAsText } from '../export/workbook'
 import { LANGUAGES, t } from '../i18n'
@@ -25,10 +25,6 @@ function withSlot(text: string, slot: string, node: ReactNode): ReactNode {
   return <>{text.slice(0, at)}{node}{text.slice(at + slot.length + 2)}</>
 }
 
-function CardTitle({ children }: { children: ReactNode }) {
-  return <h2 className="card-title">{children}</h2>
-}
-
 export function SettingsScreen() {
   const { data, appearance, setAppearance, language, setLanguage, setDisplayCurrency, resetToSampleData, eraseAll, replaceAll, inTelegram, sync, syncNow } = useStore()
   const dc = data.displayCurrency
@@ -40,6 +36,7 @@ export function SettingsScreen() {
   const [importError, setImportError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const currencyId = useId()
 
   // The Mac app stores SF Symbol names, so write those back.
   const exportText = () => serializeAppData({
@@ -110,172 +107,137 @@ export function SettingsScreen() {
 
   return (
     <Page title={t('Settings')}>
-      <div className="stack" style={{ maxWidth: 680, width: '100%' }}>
-        <Card>
-          <div className="stack-tight" style={{ gap: 12 }}>
-            <CardTitle>{t('Display currency')}</CardTitle>
-            <Field label={t('Show totals in')}>
-              {(id) => (
-                <Select id={id} value={dc} onChange={(e) => setDisplayCurrency(e.target.value as CurrencyCode)}
-                  className="select-inline" style={{ maxWidth: '100%', alignSelf: 'flex-start' }}>
-                  {CURRENCIES.map((c) => (
-                    <option key={c} value={c}>{c} ({currencyName(c)})</option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <p className="caption">
+      <div className="settings">
+        <Group title={t('General')}>
+          <div className="settings-row settings-row-stack">
+            <RowHead icon="globe" title={t('Language')} />
+            {/* Each language is written in itself, so it can be found whatever is showing now. */}
+            <Segmented block label={t('Language')} options={LANGUAGES} value={language} onChange={setLanguage} />
+          </div>
+          <div className="settings-row settings-row-stack">
+            <RowHead icon="sun-moon" title={t('Appearance')} />
+            <Segmented block label={t('Appearance')} options={appearanceOptions.map((o) => ({ ...o, label: t(o.label) }))} value={appearance} onChange={setAppearance} />
+          </div>
+        </Group>
+
+        <Group title={t('Currency')} note={t('Fintrack never fetches rates from the internet. Every conversion uses the rates you set.')}>
+          <div className="settings-row settings-row-stack">
+            <span className="settings-row-head">
+              <RowIcon name="circle-dollar-sign" />
+              <label className="settings-title" htmlFor={currencyId}>{t('Display currency')}</label>
+            </span>
+            <Select id={currencyId} value={dc} onChange={(e) => setDisplayCurrency(e.target.value as CurrencyCode)}>
+              {CURRENCIES.map((c) => <option key={c} value={c}>{c} ({currencyName(c)})</option>)}
+            </Select>
+            <span className="settings-detail">
               {withSlot(t('Example: your balance is {amount}'), 'amount',
                 <span className="semibold num" style={{ color: 'var(--text)' }}>{money(headlineBalance(data), dc)}</span>)}
-            </p>
+            </span>
           </div>
-        </Card>
-
-        <Card>
-          <div className="stack-tight" style={{ gap: 12 }}>
-            <CardTitle>{t('Language')}</CardTitle>
-            <div>
-              {/* Each language is written in itself, so it can be found whatever is showing now. */}
-              <Segmented label={t('Language')} options={LANGUAGES} value={language} onChange={setLanguage} />
-            </div>
-          </div>
-        </Card>
-
-        <Card>
-          <div className="stack-tight" style={{ gap: 12 }}>
-            <CardTitle>{t('Appearance')}</CardTitle>
-            <div>
-              <Segmented label={t('Appearance')} options={appearanceOptions.map((o) => ({ ...o, label: t(o.label) }))} value={appearance} onChange={setAppearance} />
-            </div>
-          </div>
-        </Card>
-
-        <Card>
-          <div className="stack-tight" style={{ gap: 12 }}>
-            <CardTitle>{t('Exchange rates')}</CardTitle>
-            <p className="caption">{t('Fintrack never fetches rates from the internet. Every conversion uses the rates you set.')}</p>
-            <div className="stack-tight" style={{ paddingBlock: 2 }}>
+          <button type="button" className="settings-row" onClick={() => { location.hash = '#/converter' }}>
+            <RowIcon name="arrow-left-right" />
+            <span className="settings-text">
+              <span className="settings-title">{t('Exchange rates')}</span>
               {(['USD', 'EUR'] as const).map((code) => (
-                <div key={code} className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-                  <span>1 {code}</span>
-                  <span className="semibold num">= {money(data.rates[code], 'UZS')}</span>
-                </div>
+                <span key={code} className="settings-detail num">1 {code} = {money(data.rates[code], 'UZS')}</span>
               ))}
-            </div>
-            <div>
-              <Button icon="arrow-left-right" onClick={() => { location.hash = '#/converter' }}>
-                {t('Edit rates in Converter')}
-              </Button>
-            </div>
-          </div>
-        </Card>
+            </span>
+            <Icon name="chevron-right" size={18} strokeWidth={2} className="settings-chevron" />
+          </button>
+        </Group>
 
         {inTelegram && (
-          <Card>
-            <div className="stack-tight" style={{ gap: 12 }}>
-              <CardTitle>{t('Telegram sync')}</CardTitle>
-              {sync.available ? (
-                <>
-                  <p className="caption">
-                    {t('Your data is saved on this device and mirrored to your Telegram account’s cloud storage, so it follows you to Telegram on your other devices. If two devices change it while one is offline, the later change wins.')}
-                  </p>
-                  <div className="row row-wrap" style={{ alignItems: 'center', columnGap: 12, rowGap: 8 }}>
-                    <Button icon="refresh-cw" disabled={sync.phase === 'syncing'} onClick={() => syncNow()}>{t('Sync now')}</Button>
-                    <span className="caption num" role="status" style={{ color: sync.phase === 'error' ? 'var(--expense)' : undefined }}>
-                      {syncLine(sync)}
+          <Group title={t('Telegram sync')}
+            note={sync.available
+              ? t('Your data is saved on this device and mirrored to your Telegram account’s cloud storage, so it follows you to Telegram on your other devices. If two devices change it while one is offline, the later change wins.')
+              : t('This version of Telegram has no cloud storage, so your data stays on this device. Update Telegram to sync between devices.')}>
+            {sync.available ? (
+              <>
+                <div className="settings-row">
+                  <RowIcon name="refresh-cw" />
+                  <span className="settings-text">
+                    <span className="settings-title num" role="status" style={{ color: sync.phase === 'error' ? 'var(--expense)' : undefined }}>{syncLine(sync)}</span>
+                  </span>
+                  <Button size="sm" disabled={sync.phase === 'syncing'} onClick={() => syncNow()}>{t('Sync now')}</Button>
+                </div>
+                {sync.incomplete && (
+                  <button type="button" className="settings-row" onClick={() => setConfirmingUpload(true)}>
+                    <RowIcon name="upload" />
+                    <span className="settings-text">
+                      <span className="settings-title">{t('Upload this device’s data')}</span>
+                      <span className="settings-detail">{t('Another device may have stopped halfway through saving. If this keeps happening, replace the cloud copy with what is on this device.')}</span>
                     </span>
-                  </div>
-                  {sync.incomplete && (
-                    <DataRow action={<Button onClick={() => setConfirmingUpload(true)}>{t('Upload this device’s data')}</Button>}>
-                      {t('Another device may have stopped halfway through saving. If this keeps happening, replace the cloud copy with what is on this device.')}
-                    </DataRow>
-                  )}
-                </>
-              ) : (
-                <p className="caption">{t('This version of Telegram has no cloud storage, so your data stays on this device. Update Telegram to sync between devices.')}</p>
-              )}
-            </div>
-          </Card>
+                  </button>
+                )}
+              </>
+            ) : (
+              <div className="settings-row">
+                <RowIcon name="refresh-cw" />
+                <span className="settings-text">
+                  <span className="settings-title">{t('Not synced yet')}</span>
+                </span>
+              </div>
+            )}
+          </Group>
         )}
 
-        <Card>
-          <div className="stack-tight" style={{ gap: 14 }}>
-            <CardTitle>{t('Data')}</CardTitle>
-            <DataRow action={<Button icon="download" onClick={exportExcel}>{t('Export to Excel')}</Button>}>
-              {t('Transactions, accounts, budgets and goals as a spreadsheet. Opens in Excel, Numbers and Google Sheets.')}
-            </DataRow>
-            {inTelegram ? (
-              <DataRow action={<Button icon="copy" onClick={copyJSON}>{t('Copy JSON')}</Button>}>
-                {t('Copies everything as the text of a fintrack.json file.')}
-              </DataRow>
-            ) : (
-              <DataRow action={<Button icon="download" onClick={exportJSON}>{t('Export JSON')}</Button>}>
-                {t('Saves everything to a fintrack.json file.')}
-              </DataRow>
+        <Group title={t('Data')}
+          note={inTelegram
+            ? t('Export JSON is a full backup. The Mac app and this app can both open it.')
+            // A phone has no use for a Mac folder path: one line there, the full instructions in a browser.
+            : withSlot(
+              t('Your data lives only in this browser. Export a copy to back it up. To move data between the Mac app and the browser, use the same file: the Mac app keeps it at {path}. Import that file here, or export from here and put it in that folder while the Mac app is closed.'),
+              'path',
+              <code style={{ overflowWrap: 'anywhere' }}>~/Library/Application Support/Fintrack/fintrack.json</code>,
             )}
-            <DataRow action={<Button icon="upload" onClick={() => fileInput.current?.click()}>{t('Import JSON')}</Button>}>
-              {t('Replaces your data with a fintrack.json file.')}
-            </DataRow>
-            <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={onFile} />
-
-            {importError && (
-              <div className="banner" role="alert">
-                <Icon name="alert-circle" size={16} />
-                <span className="grow">{importError}</span>
-                <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setImportError(null)}>{t('Dismiss')}</Button>
-              </div>
-            )}
-            {notice && (
-              <div className="banner banner-neutral" role="status">
-                <Icon name="check" size={16} />
-                <span className="grow">{notice}</span>
-                <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setNotice(null)}>{t('Dismiss')}</Button>
-              </div>
-            )}
-
-            {/* A phone has no use for a Mac folder path: one line there, the full instructions in a browser. */}
-            <p className="caption">
-              {inTelegram
-                ? t('Export JSON is a full backup. The Mac app and this app can both open it.')
-                : withSlot(
-                  t('Your data lives only in this browser. Export a copy to back it up. To move data between the Mac app and the browser, use the same file: the Mac app keeps it at {path}. Import that file here, or export from here and put it in that folder while the Mac app is closed.'),
-                  'path',
-                  <code style={{ overflowWrap: 'anywhere' }}>~/Library/Application Support/Fintrack/fintrack.json</code>,
-                )}
-            </p>
-          </div>
-        </Card>
-
-        <Card>
-          <div className="stack-tight" style={{ gap: 12 }}>
-            <div className="row" style={{ gap: 12 }}>
-              <BrandMark size={44} />
-              <div className="stack-tight" style={{ gap: 1 }}>
-                <h2 className="semibold" style={{ fontSize: '1.0625rem' }}>Fintrack 1.1</h2>
-                <span className="caption">{inTelegram ? t('Personal finance, in Telegram') : t('Personal finance, in your browser')}</span>
-              </div>
-            </div>
-            <p className="caption">{t('The web version of Fintrack for macOS.')}</p>
-          </div>
-        </Card>
+          after={
+            <>
+              {importError && (
+                <div className="banner" role="alert">
+                  <Icon name="alert-circle" size={16} />
+                  <span className="grow">{importError}</span>
+                  <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setImportError(null)}>{t('Dismiss')}</Button>
+                </div>
+              )}
+              {notice && (
+                <div className="banner banner-neutral" role="status">
+                  <Icon name="check" size={16} />
+                  <span className="grow">{notice}</span>
+                  <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setNotice(null)}>{t('Dismiss')}</Button>
+                </div>
+              )}
+            </>
+          }>
+          <ActionRow icon="file-spreadsheet" title={t('Export to Excel')} onClick={exportExcel}
+            detail={t('Transactions, accounts, budgets and goals as a spreadsheet. Opens in Excel, Numbers and Google Sheets.')} />
+          {inTelegram
+            ? <ActionRow icon="copy" title={t('Copy JSON')} onClick={copyJSON} detail={t('Copies everything as the text of a fintrack.json file.')} />
+            : <ActionRow icon="download" title={t('Export JSON')} onClick={exportJSON} detail={t('Saves everything to a fintrack.json file.')} />}
+          <ActionRow icon="upload" title={t('Import JSON')} onClick={() => fileInput.current?.click()} detail={t('Replaces your data with a fintrack.json file.')} />
+        </Group>
+        <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={onFile} />
 
         {/* Rarely needed and hard to undo, so it sits last and closed. */}
-        <Card>
-          <details className="reset-data">
-            <summary>
-              <span className="grow">{t('Reset data')}</span>
-              <Icon name="chevron-right" size={18} strokeWidth={2} />
+        <Card className="settings-list">
+          <details className="settings-details">
+            <summary className="settings-row">
+              <RowIcon name="rotate-ccw" />
+              <span className="settings-text"><span className="settings-title">{t('Reset data')}</span></span>
+              <Icon name="chevron-right" size={18} strokeWidth={2} className="settings-chevron" />
             </summary>
-            <div className="stack-tight" style={{ gap: 14, marginBlockStart: 14 }}>
-              <DataRow action={<Button onClick={() => setConfirmingSample(true)}>{t('Load sample data')}</Button>}>
-                {t('Replaces your transactions, budgets, goals and accounts with a demo dataset.')}
-              </DataRow>
-              <DataRow action={<Button variant="danger" onClick={() => setConfirmingErase(true)}>{t('Erase all data')}</Button>}>
-                {t('Removes every transaction, budget, goal and account. This cannot be undone.')}
-              </DataRow>
-            </div>
+            <ActionRow icon="layout-grid" title={t('Load sample data')} onClick={() => setConfirmingSample(true)}
+              detail={t('Replaces your transactions, budgets, goals and accounts with a demo dataset.')} />
+            <ActionRow icon="trash" danger title={t('Erase all data')} onClick={() => setConfirmingErase(true)}
+              detail={t('Removes every transaction, budget, goal and account. This cannot be undone.')} />
           </details>
         </Card>
+
+        <footer className="settings-about">
+          <BrandMark size={40} />
+          <span className="semibold">Fintrack 1.1</span>
+          <span className="settings-detail">{inTelegram ? t('Personal finance, in Telegram') : t('Personal finance, in your browser')}</span>
+          <span className="settings-detail">{t('The web version of Fintrack for macOS.')}</span>
+        </footer>
       </div>
 
       <ConfirmDialog
@@ -328,11 +290,40 @@ function syncLine(sync: SyncStatus): string {
   return t('Synced at {time}', { time: new Date(sync.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })
 }
 
-function DataRow({ action, children }: { action: ReactNode; children: ReactNode }) {
+/** One titled block of settings: a small heading, the rows in one card, and an optional note under it. */
+function Group({ title, note, after, children }: { title: string; note?: ReactNode; after?: ReactNode; children: ReactNode }) {
   return (
-    <div className="row row-wrap" style={{ alignItems: 'center', columnGap: 12, rowGap: 6 }}>
-      <span style={{ flex: 'none' }}>{action}</span>
-      <span className="caption" style={{ flex: '1 1 220px', minWidth: 0 }}>{children}</span>
-    </div>
+    <section className="settings-group">
+      <h2>{title}</h2>
+      <Card className="settings-list">{children}</Card>
+      {after}
+      {note && <p className="settings-note">{note}</p>}
+    </section>
+  )
+}
+
+function RowIcon({ name }: { name: string }) {
+  return <span className="settings-icon" aria-hidden="true"><Icon name={name} size={17} strokeWidth={2} /></span>
+}
+
+function RowHead({ icon, title }: { icon: string; title: string }) {
+  return (
+    <span className="settings-row-head" aria-hidden="true">
+      <RowIcon name={icon} />
+      <span className="settings-title">{title}</span>
+    </span>
+  )
+}
+
+/** A whole row that does something when tapped. */
+function ActionRow({ icon, title, detail, danger, onClick }: { icon: string; title: string; detail?: string; danger?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={`settings-row${danger ? ' is-danger' : ''}`} onClick={onClick}>
+      <RowIcon name={icon} />
+      <span className="settings-text">
+        <span className="settings-title">{title}</span>
+        {detail && <span className="settings-detail">{detail}</span>}
+      </span>
+    </button>
   )
 }

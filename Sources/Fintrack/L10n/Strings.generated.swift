@@ -449,6 +449,7 @@ extension L10n {
         "{amount} net": .text("Итог: {amount}"),
         "{day} is off the scale: {amount}": .text("{day} выходит за шкалу: {amount}"),
         "{name}: paid off": .text("{name}: выплачено"),
+        "General": .text("Основные"),
     ]
     static let webUZ: [String: L10nEntry] = [
         "Skip to content": .text("Asosiy qismga oʻtish"),
@@ -897,5 +898,6 @@ extension L10n {
         "{amount} net": .text("Sof: {amount}"),
         "{day} is off the scale: {amount}": .text("{day} shkaladan tashqarida: {amount}"),
         "{name}: paid off": .text("{name}: toʻlangan"),
+        "General": .text("Umumiy"),
     ]
 }

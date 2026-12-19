@@ -74,6 +74,9 @@
   /* The chosen option in a plain toggle: a raised neutral pill, so filled colour is left for the main action. */
   --seg-on: oklch(1 0 0);
   --seg-shadow: 0 1px 2px oklch(0.3 0.04 180 / 0.12), 0 1px 6px oklch(0.3 0.04 180 / 0.08);
+  --sheet-bg: white;
+  --hero-bg: var(--surface);
+  --shadow-add: 0 1px 2px oklch(0 0 0 / 0.12), 0 6px 18px oklch(0 0 0 / 0.14);
 
   /* Categorical tints (one hue each, fixed order) */
   --tint-green: oklch(0.62 0.17 150);
@@ -93,19 +96,19 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: oklch(0.23 0.004 275);           /* dark: soft charcoal #1c1d1f (green stays in the accent only) */
-    --bg-mesh-a: oklch(0.23 0.004 275);
-    --bg-mesh-b: oklch(0.23 0.004 275);
-    --surface: oklch(1 0 0 / 0.06);
-    --surface-2: oklch(1 0 0 / 0.04);
-    --surface-hover: oklch(1 0 0 / 0.09);
-    --hairline: oklch(1 0 0 / 0.1);
-    --hairline-strong: oklch(1 0 0 / 0.18);
-    --shadow-card: 0 1px 0 oklch(1 0 0 / 0.06) inset;
+    --bg: oklch(0.13 0 0);                 /* dark: near-black #070707; cards are solid and lifted off it (green stays in the accent only) */
+    --bg-mesh-a: oklch(0.13 0 0);
+    --bg-mesh-b: oklch(0.13 0 0);
+    --surface: oklch(0.2 0.003 275);
+    --surface-2: oklch(0.175 0.003 275);
+    --surface-hover: oklch(0.235 0.003 275);
+    --hairline: oklch(1 0 0 / 0.08);
+    --hairline-strong: oklch(1 0 0 / 0.16);
+    --shadow-card: inset 0 1px 0 oklch(1 0 0 / 0.07), 0 1px 2px oklch(0 0 0 / 0.6), 0 10px 28px oklch(0 0 0 / 0.35);
     --shadow-pop: 0 2px 6px oklch(0 0 0 / 0.3), 0 20px 50px oklch(0 0 0 / 0.5);
     --text: oklch(0.96 0 0);
-    --text-2: oklch(0.78 0 0);
-    --text-3: oklch(0.69 0 0);
+    --text-2: oklch(0.76 0 0);
+    --text-3: oklch(0.66 0 0);
     --accent: oklch(0.82 0.16 165);      /* brand mint */
     --accent-deep: oklch(0.55 0.097 185);
     --accent-fg: oklch(0.15 0.02 165);
@@ -117,12 +120,15 @@
     --income-fg: oklch(0.2 0.05 150);
     --expense-fg: oklch(0.2 0.05 25);
     --focus: oklch(0.85 0.15 165);
-    --control-bg: oklch(1 0 0 / 0.08);
-    --control-bg-hover: oklch(1 0 0 / 0.12);
-    --track: oklch(1 0 0 / 0.12);
+    --control-bg: oklch(1 0 0 / 0.07);
+    --control-bg-hover: oklch(1 0 0 / 0.11);
+    --track: oklch(1 0 0 / 0.1);
     --selection: oklch(0.82 0.16 165 / 0.3);
-  --seg-on: oklch(1 0 0 / 0.16);
+  --seg-on: oklch(1 0 0 / 0.15);
   --seg-shadow: 0 1px 2px oklch(0 0 0 / 0.25);
+  --sheet-bg: oklch(0.185 0.003 275);
+  --hero-bg: linear-gradient(180deg, oklch(0.25 0.004 275), oklch(0.19 0.003 275));
+  --shadow-add: 0 1px 2px oklch(0 0 0 / 0.5), 0 8px 26px oklch(0.82 0.16 165 / 0.2);
 
     --tint-green: oklch(0.87 0.17 145);
     --tint-mint: oklch(0.82 0.13 170);
@@ -141,19 +147,19 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: oklch(0.23 0.004 275);           /* dark: soft charcoal #1c1d1f (green stays in the accent only) */
-  --bg-mesh-a: oklch(0.23 0.004 275);
-  --bg-mesh-b: oklch(0.23 0.004 275);
-  --surface: oklch(1 0 0 / 0.06);
-  --surface-2: oklch(1 0 0 / 0.04);
-  --surface-hover: oklch(1 0 0 / 0.09);
-  --hairline: oklch(1 0 0 / 0.1);
-  --hairline-strong: oklch(1 0 0 / 0.18);
-  --shadow-card: 0 1px 0 oklch(1 0 0 / 0.06) inset;
+  --bg: oklch(0.13 0 0);                 /* dark: near-black #070707; cards are solid and lifted off it (green stays in the accent only) */
+  --bg-mesh-a: oklch(0.13 0 0);
+  --bg-mesh-b: oklch(0.13 0 0);
+  --surface: oklch(0.2 0.003 275);
+  --surface-2: oklch(0.175 0.003 275);
+  --surface-hover: oklch(0.235 0.003 275);
+  --hairline: oklch(1 0 0 / 0.08);
+  --hairline-strong: oklch(1 0 0 / 0.16);
+  --shadow-card: inset 0 1px 0 oklch(1 0 0 / 0.07), 0 1px 2px oklch(0 0 0 / 0.6), 0 10px 28px oklch(0 0 0 / 0.35);
   --shadow-pop: 0 2px 6px oklch(0 0 0 / 0.3), 0 20px 50px oklch(0 0 0 / 0.5);
   --text: oklch(0.96 0 0);
-  --text-2: oklch(0.78 0 0);
-  --text-3: oklch(0.69 0 0);
+  --text-2: oklch(0.76 0 0);
+  --text-3: oklch(0.66 0 0);
   --accent: oklch(0.82 0.16 165);
   --accent-deep: oklch(0.55 0.097 185);
   --accent-fg: oklch(0.15 0.02 165);
@@ -165,12 +171,15 @@
   --income-fg: oklch(0.2 0.05 150);
   --expense-fg: oklch(0.2 0.05 25);
   --focus: oklch(0.85 0.15 165);
-  --control-bg: oklch(1 0 0 / 0.08);
-  --control-bg-hover: oklch(1 0 0 / 0.12);
-  --track: oklch(1 0 0 / 0.12);
+  --control-bg: oklch(1 0 0 / 0.07);
+  --control-bg-hover: oklch(1 0 0 / 0.11);
+  --track: oklch(1 0 0 / 0.1);
   --selection: oklch(0.82 0.16 165 / 0.3);
-  --seg-on: oklch(1 0 0 / 0.16);
+  --seg-on: oklch(1 0 0 / 0.15);
   --seg-shadow: 0 1px 2px oklch(0 0 0 / 0.25);
+  --sheet-bg: oklch(0.185 0.003 275);
+  --hero-bg: linear-gradient(180deg, oklch(0.25 0.004 275), oklch(0.19 0.003 275));
+  --shadow-add: 0 1px 2px oklch(0 0 0 / 0.5), 0 8px 26px oklch(0.82 0.16 165 / 0.2);
 
   --tint-green: oklch(0.87 0.17 145);
   --tint-mint: oklch(0.82 0.13 170);

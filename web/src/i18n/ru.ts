@@ -448,6 +448,7 @@ const ru: Dictionary = {
   '{amount} net': 'Итог: {amount}',
   '{day} is off the scale: {amount}': '{day} выходит за шкалу: {amount}',
   '{name}: paid off': '{name}: выплачено',
+  'General': 'Основные',
 }
 
 export default ru

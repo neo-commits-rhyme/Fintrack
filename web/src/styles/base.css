@@ -103,7 +103,7 @@ a { color: var(--accent); text-underline-position: from-font; text-decoration-th
   }
   .add-dock-btn {
     display: grid; place-items: center; width: 100%; height: 52px; border: 0; border-radius: 16px;
-    background: var(--accent); color: var(--accent-fg); box-shadow: 0 1px 2px oklch(0 0 0 / 0.12), 0 6px 18px oklch(0 0 0 / 0.14);
+    background: var(--accent); color: var(--accent-fg); box-shadow: var(--shadow-add);
     transition-property: scale, background-color; transition-duration: var(--dur-fast); transition-timing-function: var(--ease-out);
   }
   .add-dock-btn:active { scale: 0.96; }
@@ -345,10 +345,8 @@ a { color: var(--accent); text-underline-position: from-font; text-decoration-th
 dialog.sheet {
   border: 1px solid var(--hairline); border-radius: var(--radius-card); padding: 0; width: min(480px, calc(100vw - 32px));
   max-height: min(88dvh, 820px); color: var(--text); box-shadow: var(--shadow-pop); overscroll-behavior: contain;
-  background: var(--bg);
+  background: var(--sheet-bg);
 }
-:root[data-theme="dark"] dialog.sheet, :root:not([data-theme="light"]) dialog.sheet { background: oklch(0.27 0.004 275); }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) dialog.sheet { background: white; } }
 dialog.sheet::backdrop { background: oklch(0 0 0 / 0.45); backdrop-filter: blur(4px); }
 .sheet-form { display: flex; flex-direction: column; max-height: inherit; }
 .sheet-head { padding: 22px 24px 8px; text-align: center; font-size: var(--text-sheet); font-weight: 600; }
@@ -483,7 +481,7 @@ html.tg .main { padding-block-start: var(--tg-top); }
 .home-hero {
   display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
   padding: var(--space-6) var(--space-4) var(--space-5);
-  background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius-card); box-shadow: var(--shadow-card);
+  background: var(--hero-bg); border: 1px solid var(--hairline); border-radius: var(--radius-card); box-shadow: var(--shadow-card);
 }
 .home-hero .balance-split { align-items: center; }
 .home-hero .balance-others { justify-content: center; }
@@ -560,12 +558,6 @@ html.tg .main { padding-block-start: var(--tg-top); }
 .account-tile-balance { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
 .account-tile-balance > :first-child { font-size: var(--text-number); font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
 /* Settings: sample data and erase, folded away at the bottom of the page. */
-.reset-data summary { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; list-style: none; color: var(--text-2); font-size: var(--text-ui); font-weight: 500; border-radius: 8px; }
-.reset-data summary::-webkit-details-marker { display: none; }
-.reset-data summary svg { flex: none; transition: rotate var(--dur-fast) var(--ease-out); }
-.reset-data[open] summary svg { rotate: 90deg; }
-.reset-data summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
-@media (pointer: coarse) { .reset-data summary { min-height: 40px; margin-block: -6px; } }
 
 /* Accounts: what everything adds up to, under the headline total. */
 .totals-list { display: grid; gap: 6px; margin: 14px 0 0; padding-block-start: 12px; border-block-start: 1px solid var(--hairline); }
@@ -657,3 +649,36 @@ html.tg .main { padding-block-start: var(--tg-top); }
 /* Chart: a point too tall for the scale leaves through the top, marked and labelled. */
 .chart .peak-mark { fill: none; stroke: var(--text-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .chart text.peak-label { fill: var(--text); font-weight: 600; }
+
+/* Settings: short titled groups of rows, one card per group. */
+.settings { display: flex; flex-direction: column; gap: var(--space-5); max-width: 680px; width: 100%; }
+.settings-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.settings-group > h2 { font-size: var(--text-small); font-weight: 600; color: var(--text-2); padding-inline: 6px; }
+.settings-note { font-size: var(--text-small); line-height: 1.4; color: var(--text-2); padding-inline: 6px; text-wrap: pretty; }
+/* Rows run edge to edge inside the card, so a pressed row fills it to the rounded corners. */
+.settings-list { padding: 4px 0; overflow: hidden; }
+.settings-row {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 16px;
+  border: 0; background: none; color: inherit; font: inherit; text-align: start; list-style: none;
+}
+.settings-row::-webkit-details-marker { display: none; }
+/* A hairline between rows, starting where the text does. */
+.settings-row + .settings-row::before, .settings-details[open] > .settings-row + .settings-row::before, .settings-details > summary + .settings-row::before {
+  content: ""; position: absolute; top: 0; inset-inline: 60px 16px; border-block-start: 1px solid var(--hairline);
+}
+button.settings-row, summary.settings-row { cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out); }
+button.settings-row:hover, summary.settings-row:hover { background: var(--surface-hover); }
+button.settings-row:active, summary.settings-row:active { background: var(--control-bg); }
+button.settings-row:focus-visible, summary.settings-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; border-radius: 14px; }
+.settings-row-stack { flex-direction: column; align-items: stretch; gap: 10px; padding-block: 12px 14px; }
+.settings-row-head { display: flex; align-items: center; gap: 12px; }
+.settings-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; flex: none; background: var(--accent-soft); color: var(--accent); }
+.settings-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.settings-title { font-size: var(--text-ui); font-weight: 500; }
+.settings-detail { font-size: var(--text-small); line-height: 1.35; color: var(--text-2); }
+.settings-chevron { flex: none; color: var(--text-3); transition: rotate var(--dur-fast) var(--ease-out); }
+.settings-details[open] > summary .settings-chevron { rotate: 90deg; }
+.settings-row.is-danger .settings-icon { background: var(--expense-soft); color: var(--expense); }
+.settings-row.is-danger .settings-title { color: var(--expense); }
+.settings-about { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-block: var(--space-2) var(--space-5); text-align: center; }
+.settings-about > .semibold { margin-block-start: 6px; }

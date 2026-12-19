@@ -3,7 +3,7 @@ import {
   ChartPie, CircleDollarSign, CreditCard, Ellipsis, Gamepad2, Gift, GraduationCap, Heart, HeartPulse, House,
   Landmark, Laptop, LayoutGrid, ListChecks, Lock, Pencil, Percent, Plane, Plus, Repeat, Search, Settings, Shield,
   ShoppingBag, ShoppingCart, Star, Target, Trash2, Utensils, Wallet, X, Zap, AlertCircle, Check, ChevronDown,
-  ArrowUp, ArrowDown, BarChart3, Calendar, ChevronRight, ChevronLeft, SlidersHorizontal, Archive, ArchiveRestore, HandCoins, Gauge, Download, Upload, CarTaxiFront, Bike, Sofa, Joystick, Send, RefreshCw, Copy, type LucideProps,
+  ArrowUp, ArrowDown, BarChart3, Calendar, ChevronRight, ChevronLeft, Globe, SunMoon, FileSpreadsheet, RotateCcw, SlidersHorizontal, Archive, ArchiveRestore, HandCoins, Gauge, Download, Upload, CarTaxiFront, Bike, Sofa, Joystick, Send, RefreshCw, Copy, type LucideProps,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
 
@@ -24,6 +24,10 @@ const registry: Record<string, ComponentType<LucideProps>> = {
   calendar: Calendar,
   'chevron-right': ChevronRight,
   'chevron-left': ChevronLeft,
+  globe: Globe,
+  'sun-moon': SunMoon,
+  'file-spreadsheet': FileSpreadsheet,
+  'rotate-ccw': RotateCcw,
   sliders: SlidersHorizontal,
   archive: Archive,
   'archive-restore': ArchiveRestore,

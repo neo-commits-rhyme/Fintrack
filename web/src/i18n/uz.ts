@@ -448,6 +448,7 @@ const uz: Dictionary = {
   '{amount} net': 'Sof: {amount}',
   '{day} is off the scale: {amount}': '{day} shkaladan tashqarida: {amount}',
   '{name}: paid off': '{name}: toʻlangan',
+  'General': 'Umumiy',
 }
 
 export default uz
