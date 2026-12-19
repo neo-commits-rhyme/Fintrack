@@ -112,8 +112,7 @@ export function ConverterScreen() {
         <div className="list">
           {editableCurrencies.map((code) => <RateRow key={code} code={code} />)}
         </div>
-        <div className="row row-wrap" style={{ justifyContent: 'space-between', paddingBlockStart: 14, marginBlockStart: 4, borderBlockStart: '1px solid var(--hairline)' }}>
-          <span className="caption">{t('All conversions cross through UZS.')}</span>
+        <div className="row" style={{ justifyContent: 'flex-end', paddingBlockStart: 14, marginBlockStart: 4, borderBlockStart: '1px solid var(--hairline)' }}>
           <Button onClick={() => setConfirmingReset(true)}>{t('Reset to defaults')}</Button>
         </div>
       </Card>
@@ -122,7 +121,7 @@ export function ConverterScreen() {
         open={confirmingReset}
         title={t('Reset exchange rates?')}
         message={t('Every currency goes back to Fintrack’s built-in rate. Rates you’ve entered yourself will be replaced.')}
-        confirmTitle={t('Reset to Defaults')}
+        confirmTitle={t('Reset to defaults')}
         onConfirm={resetRatesToDefaults}
         onClose={() => setConfirmingReset(false)}
       />

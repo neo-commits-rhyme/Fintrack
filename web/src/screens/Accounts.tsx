@@ -82,7 +82,7 @@ export function AccountsScreen() {
       {data.accounts.length === 0 ? (
         <Card>
           <EmptyState icon="credit-card" title={t('No accounts yet')}
-            message={t('Add your cash, cards and bank accounts to see where your money lives. Transfers move balances between them.')}>
+            message={t('Add your cash, cards and bank accounts to see their balances here.')}>
             <Button variant="primary" icon="plus" onClick={() => editor.show(null)} style={{ marginBlockStart: 6 }}>{t('New account')}</Button>
           </EmptyState>
         </Card>
@@ -308,7 +308,7 @@ function PayDebtSheet({ open, debtID, fallback, onClose }: { open: boolean; debt
 
   return (
     <Sheet open={open} title={t('Pay {name}', { name: debt.name })} saveTitle={t('Pay')} canSave={canSave} onSave={save} onClose={onClose}
-      footnote={t('Counts as spending in your monthly stats. {amount} left on this debt.', { amount: money(remaining, debt.currency) })}>
+      footnote={t('{amount} left on this debt.', { amount: money(remaining, debt.currency) })}>
       <Field label={t('Amount')} error={amountErr}>
         {(id, describedBy) => (
           <div className="stack-tight">
@@ -327,7 +327,7 @@ function PayDebtSheet({ open, debtID, fallback, onClose }: { open: boolean; debt
         )}
       </Field>
       <SourceAccountField label={t('From account')} value={sourceID} onChange={setSourceID} accounts={regular}
-        emptyHint={t('Add a regular account first, so the payment has somewhere to come from.')} />
+        emptyHint={t('Add a regular account first.')} />
       <DateField value={dateValue} onChange={setDateValue} valid={date !== null} />
     </Sheet>
   )
@@ -370,7 +370,7 @@ function BorrowSheet({ open, debtID, fallback, onClose }: { open: boolean; debtI
 
   return (
     <Sheet open={open} title={t('Borrow from {name}', { name: debt.name })} saveTitle={t('Borrow')} canSave={canSave} onSave={save} onClose={onClose}
-      footnote={t("The debt grows by this amount and the money goes to the chosen account. It doesn't count as income.")}>
+      footnote={t('Borrowed money doesn’t count as income.')}>
       <Field label={t('Amount')} error={amountErr}>
         {(id, describedBy) => (
           <div className="input-row" style={{ alignItems: 'center' }}>
@@ -381,7 +381,7 @@ function BorrowSheet({ open, debtID, fallback, onClose }: { open: boolean; debtI
         )}
       </Field>
       <SourceAccountField label={t('Deposit to')} value={depositID} onChange={setDepositID} accounts={regular}
-        emptyHint={t('Add a regular account first, so the borrowed money has somewhere to land.')} />
+        emptyHint={t('Add a regular account first.')} />
       <DateField value={dateValue} onChange={setDateValue} valid={date !== null} />
     </Sheet>
   )
@@ -429,8 +429,8 @@ function LentSheet({ open, mode, accountID, fallback, onClose }: { open: boolean
     <Sheet open={open} title={mode === 'lend' ? t('Lend to {name}', { name: account.name }) : t('Got back from {name}', { name: account.name })}
       saveTitle={t('Save')} canSave={canSave} onSave={save} onClose={onClose}
       footnote={mode === 'lend'
-        ? t('Saved as a transfer, so it doesn’t count as spending.')
-        : t('Saved as a transfer, so it doesn’t count as income. {amount} is still owed to you.', { amount: money(owedToYou, account.currency) })}>
+        ? t('Lending doesn’t count as spending.')
+        : t('{amount} is still owed to you. Getting it back doesn’t count as income.', { amount: money(owedToYou, account.currency) })}>
       <Field label={t('Amount')} error={amountErr}>
         {(id, describedBy) => (
           <div className="stack-tight">
@@ -577,9 +577,9 @@ function AccountEditorSheet({ open, editing, onClose }: { open: boolean; editing
   return (
     <Sheet open={open} title={editing ? t('Edit account') : t('New account')} saveTitle={editing ? t('Save') : t('Add')} canSave={canSave} whyNot={whyNot} onSave={save} onClose={onClose}
       footnote={kind === 'debt'
-        ? t('Debts carry a negative balance and pull the total down while counted. Transfers into a debt account pay it off.')
+        ? t('Money you owe. It lowers your total balance while counted.')
         : kind === 'lent'
-          ? t('Money someone owes you. Lending is a transfer into this account and getting it back is a transfer out, so neither counts as spending or income.')
+          ? t('Money someone owes you. Lending it and getting it back don’t count as spending or income.')
           : t('The balance today. Transactions linked to this account change it from here.')}>
       <Field label={t('Name')} error={nameError}>
         {(id, describedBy) => (

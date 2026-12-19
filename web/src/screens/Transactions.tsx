@@ -749,7 +749,7 @@ export function TransactionEditorSheet({ open, editing, onClose, onDelete }: { o
             error={sameEndpoints ? t('Choose two different accounts.') : undefined} />
           {crossCurrency && (
             <Field label={t('Amount received')} error={receivedErr}
-              hint={t('{account} is in {currency}. At your current rate that’s {amount}; edit it to what the bank actually credited.', { account: crossCurrency.name, currency: crossCurrency.currency, amount: money(suggestedReceived, crossCurrency.currency) })}>
+              hint={t('{account} is in {currency}. At your current rate that’s {amount}; edit it to what the bank credited.', { account: crossCurrency.name, currency: crossCurrency.currency, amount: money(suggestedReceived, crossCurrency.currency) })}>
               {(id, describedBy) => (
                 <div className="input-row" style={{ alignItems: 'center' }}>
                   <AmountInput id={id} value={receivedEdited ? received : suggestedReceived}

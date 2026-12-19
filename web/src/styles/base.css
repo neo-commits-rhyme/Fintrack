@@ -663,15 +663,16 @@ html.tg .main { padding-block-start: var(--tg-top); }
 }
 .settings-row::-webkit-details-marker { display: none; }
 /* A hairline between rows, starting where the text does. */
-.settings-row + .settings-row::before, .settings-details[open] > .settings-row + .settings-row::before, .settings-details > summary + .settings-row::before {
-  content: ""; position: absolute; top: 0; inset-inline: 60px 16px; border-block-start: 1px solid var(--hairline);
+.settings-row + .settings-row::before {
+  content: ""; position: absolute; top: 0; inset-inline: 16px; border-block-start: 1px solid var(--hairline);
 }
+.settings-row:has(.settings-icon)::before { inset-inline-start: 60px; }
+.settings-row-head { display: flex; align-items: center; gap: 12px; }
 button.settings-row, summary.settings-row { cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out); }
 button.settings-row:hover, summary.settings-row:hover { background: var(--surface-hover); }
 button.settings-row:active, summary.settings-row:active { background: var(--control-bg); }
 button.settings-row:focus-visible, summary.settings-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; border-radius: 14px; }
 .settings-row-stack { flex-direction: column; align-items: stretch; gap: 10px; padding-block: 12px 14px; }
-.settings-row-head { display: flex; align-items: center; gap: 12px; }
 .settings-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; flex: none; background: var(--accent-soft); color: var(--accent); }
 .settings-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .settings-title { font-size: var(--text-ui); font-weight: 500; }

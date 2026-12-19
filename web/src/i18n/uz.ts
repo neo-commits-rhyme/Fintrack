@@ -448,7 +448,18 @@ const uz: Dictionary = {
   '{amount} net': 'Sof: {amount}',
   '{day} is off the scale: {amount}': '{day} shkaladan tashqarida: {amount}',
   '{name}: paid off': '{name}: toʻlangan',
-  'General': 'Umumiy',
+  'Add your cash, cards and bank accounts to see their balances here.': 'Balanslarini shu yerda koʻrish uchun naqd pul, kartalar va bank hisoblarini qoʻshing.',
+  '{amount} left on this debt.': 'Qarzdan {amount} qoldi.',
+  'Borrowed money doesn’t count as income.': 'Qarzga olingan pul daromad hisoblanmaydi.',
+  'Lending doesn’t count as spending.': 'Qarzga berilgan pul xarajat hisoblanmaydi.',
+  '{amount} is still owed to you. Getting it back doesn’t count as income.': 'Sizga yana {amount} qaytarilishi kerak. Qaytarilgan pul daromad hisoblanmaydi.',
+  'Money you owe. It lowers your total balance while counted.': 'Siz qaytarishingiz kerak boʻlgan pul. Hisobga olinganda umumiy balansni kamaytiradi.',
+  'Money someone owes you. Lending it and getting it back don’t count as spending or income.': 'Sizga qaytarilishi kerak boʻlgan pul. Qarz berish va qaytarib olish xarajat ham, daromad ham hisoblanmaydi.',
+  'Outside your budgets this month': 'Bu oy byudjetlardan tashqari',
+  '{account} is in {currency}. At your current rate that’s {amount}; edit it to what the bank credited.': '{account} hisobi valyutasi: {currency}. Joriy kursingiz boʻyicha bu {amount}; uni bank tushirgan summaga oʻzgartiring.',
+  'Your data is saved on this device and in your Telegram account, so your other devices show it too. If two devices change it while one is offline, the later change wins.': 'Maʼlumotlaringiz shu qurilmada va Telegram akkauntingizda saqlanadi, shuning uchun boshqa qurilmalaringizda ham koʻrinadi. Agar biri oflayn paytda ikki qurilmada oʻzgartirish kiritilsa, keyingi oʻzgarish saqlanadi.',
+  'Opens in Excel, Numbers and Google Sheets.': 'Excel, Numbers va Google Sheets’da ochiladi.',
+  'A full backup, copied as text.': 'Toʻliq zaxira nusxa, matn sifatida nusxalanadi.',
 }
 
 export default uz

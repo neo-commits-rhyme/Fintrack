@@ -448,7 +448,18 @@ const ru: Dictionary = {
   '{amount} net': 'Итог: {amount}',
   '{day} is off the scale: {amount}': '{day} выходит за шкалу: {amount}',
   '{name}: paid off': '{name}: выплачено',
-  'General': 'Основные',
+  'Add your cash, cards and bank accounts to see their balances here.': 'Добавьте наличные, карты и банковские счета, чтобы видеть здесь их балансы.',
+  '{amount} left on this debt.': 'Остаток долга: {amount}.',
+  'Borrowed money doesn’t count as income.': 'Взятые в долг деньги не считаются доходом.',
+  'Lending doesn’t count as spending.': 'Деньги, данные в долг, не считаются расходом.',
+  '{amount} is still owed to you. Getting it back doesn’t count as income.': 'Вам ещё должны {amount}. Возврат не считается доходом.',
+  'Money you owe. It lowers your total balance while counted.': 'Деньги, которые вы должны. Пока долг учитывается, он уменьшает общий баланс.',
+  'Money someone owes you. Lending it and getting it back don’t count as spending or income.': 'Деньги, которые вам должны. Выдача в долг и возврат не считаются расходом или доходом.',
+  'Outside your budgets this month': 'Вне бюджетов в этом месяце',
+  '{account} is in {currency}. At your current rate that’s {amount}; edit it to what the bank credited.': 'Счёт {account} в {currency}. По текущему курсу это {amount}. Укажите сумму, которую зачислил банк.',
+  'Your data is saved on this device and in your Telegram account, so your other devices show it too. If two devices change it while one is offline, the later change wins.': 'Данные хранятся на этом устройстве и в вашем аккаунте Telegram, поэтому видны и на других ваших устройствах. Если данные изменили на двух устройствах, пока одно было офлайн, сохранится более позднее изменение.',
+  'Opens in Excel, Numbers and Google Sheets.': 'Открывается в Excel, Numbers и Google Таблицах.',
+  'A full backup, copied as text.': 'Полная резервная копия, скопированная как текст.',
 }
 
 export default ru

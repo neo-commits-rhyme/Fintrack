@@ -186,7 +186,7 @@ function UnbudgetedCard({ onSetLimit }: { onSetLimit: (category: Category) => vo
     <Card>
       <div className="stack-tight" style={{ gap: 12 }}>
         <div className="stack-tight" style={{ gap: 2 }}>
-          <span className="caption">{t('Spent outside your budgets this month')}</span>
+          <span className="caption">{t('Outside your budgets this month')}</span>
           <span className="stat-number" style={{ overflowWrap: 'anywhere' }}>{money(total, dc)}</span>
         </div>
         <div className="list">

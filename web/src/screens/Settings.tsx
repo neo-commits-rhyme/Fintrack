@@ -108,7 +108,7 @@ export function SettingsScreen() {
   return (
     <Page title={t('Settings')}>
       <div className="settings">
-        <Group title={t('General')}>
+        <Group>
           <div className="settings-row settings-row-stack">
             <RowHead icon="globe" title={t('Language')} />
             {/* Each language is written in itself, so it can be found whatever is showing now. */}
@@ -149,7 +149,7 @@ export function SettingsScreen() {
         {inTelegram && (
           <Group title={t('Telegram sync')}
             note={sync.available
-              ? t('Your data is saved on this device and mirrored to your Telegram account’s cloud storage, so it follows you to Telegram on your other devices. If two devices change it while one is offline, the later change wins.')
+              ? t('Your data is saved on this device and in your Telegram account, so your other devices show it too. If two devices change it while one is offline, the later change wins.')
               : t('This version of Telegram has no cloud storage, so your data stays on this device. Update Telegram to sync between devices.')}>
             {sync.available ? (
               <>
@@ -182,9 +182,9 @@ export function SettingsScreen() {
         )}
 
         <Group title={t('Data')}
+          // A phone has no use for a Mac folder path, so the instructions only show in a browser.
           note={inTelegram
-            ? t('Export JSON is a full backup. The Mac app and this app can both open it.')
-            // A phone has no use for a Mac folder path: one line there, the full instructions in a browser.
+            ? undefined
             : withSlot(
               t('Your data lives only in this browser. Export a copy to back it up. To move data between the Mac app and the browser, use the same file: the Mac app keeps it at {path}. Import that file here, or export from here and put it in that folder while the Mac app is closed.'),
               'path',
@@ -209,9 +209,9 @@ export function SettingsScreen() {
             </>
           }>
           <ActionRow icon="file-spreadsheet" title={t('Export to Excel')} onClick={exportExcel}
-            detail={t('Transactions, accounts, budgets and goals as a spreadsheet. Opens in Excel, Numbers and Google Sheets.')} />
+            detail={t('Opens in Excel, Numbers and Google Sheets.')} />
           {inTelegram
-            ? <ActionRow icon="copy" title={t('Copy JSON')} onClick={copyJSON} detail={t('Copies everything as the text of a fintrack.json file.')} />
+            ? <ActionRow icon="copy" title={t('Copy JSON')} onClick={copyJSON} detail={t('A full backup, copied as text.')} />
             : <ActionRow icon="download" title={t('Export JSON')} onClick={exportJSON} detail={t('Saves everything to a fintrack.json file.')} />}
           <ActionRow icon="upload" title={t('Import JSON')} onClick={() => fileInput.current?.click()} detail={t('Replaces your data with a fintrack.json file.')} />
         </Group>
@@ -235,7 +235,6 @@ export function SettingsScreen() {
         <footer className="settings-about">
           <BrandMark size={40} />
           <span className="semibold">Fintrack 1.1</span>
-          <span className="settings-detail">{inTelegram ? t('Personal finance, in Telegram') : t('Personal finance, in your browser')}</span>
           <span className="settings-detail">{t('The web version of Fintrack for macOS.')}</span>
         </footer>
       </div>
@@ -290,11 +289,11 @@ function syncLine(sync: SyncStatus): string {
   return t('Synced at {time}', { time: new Date(sync.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })
 }
 
-/** One titled block of settings: a small heading, the rows in one card, and an optional note under it. */
-function Group({ title, note, after, children }: { title: string; note?: ReactNode; after?: ReactNode; children: ReactNode }) {
+/** One block of settings: an optional small heading, the rows in one card, and an optional note under it. */
+function Group({ title, note, after, children }: { title?: string; note?: ReactNode; after?: ReactNode; children: ReactNode }) {
   return (
     <section className="settings-group">
-      <h2>{title}</h2>
+      {title && <h2>{title}</h2>}
       <Card className="settings-list">{children}</Card>
       {after}
       {note && <p className="settings-note">{note}</p>}
